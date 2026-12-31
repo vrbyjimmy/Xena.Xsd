@@ -24,7 +24,7 @@
 
   <!-- Xena.XPath from NuGet; -p:XenaXPathProject=<path of Xena.XPath.csproj> builds against a local checkout instead -->
   <ItemGroup Condition="'$(XenaXPathProject)' == ''">
-    <PackageReference Include="Xena.XPath" Version="1.2.0" />
+    <PackageReference Include="Xena.XPath" Version="1.3.0" />
   </ItemGroup>
   <ItemGroup Condition="'$(XenaXPathProject)' != ''">
     <ProjectReference Include="$(XenaXPathProject)" />
