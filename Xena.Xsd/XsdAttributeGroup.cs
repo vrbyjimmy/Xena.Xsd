@@ -8,7 +8,7 @@ namespace Xena.Xsd;
 sealed class XsdAttributeGroup
 {
     internal List<XsdAttributeUse> uses = new();
-    internal XsdWildcard wildcard;
+    internal XsdWildcard? wildcard;
 
     internal XsdAttributeGroup()
     {}
@@ -16,7 +16,7 @@ sealed class XsdAttributeGroup
     internal XsdAttributeGroup(List<XsdAttributeUse> uses, XsdWildcard? wildcard)
     {
         this.uses = uses;
-        this.wildcard = wildcard;
+        this.wildcard = wildcard!;
     }
 
     /// <summary>Copy every field of another group into this one.</summary>

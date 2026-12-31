@@ -23,7 +23,7 @@ public sealed class XsdSchema
 {
     internal readonly XsdVersion version;
     /// <summary>The directory of the entry document, <code>null</code> if unknown.</summary>
-    internal readonly string baseDir;
+    internal readonly string? baseDir;
     /// <summary>Checks every schema document read from disk.</summary>
     internal readonly XsdFileAccess fileAccess;
     /// <summary>The schema documents the compile was given (for hint merges); empty for the empty schema set.</summary>
@@ -61,10 +61,10 @@ public sealed class XsdSchema
     /// </summary>
     internal bool IsCompiledDocument(string contentKey)
     {
-        if (this.sourceDocs.IsEmpty)
+        if (this.sourceDocs.Count == 0)
             return false;
         foreach (var source in this.sourceDocs)
-            if (source.ContentKey .Equals(contentKey))
+            if (source.ContentKey.Equals(contentKey))
                 return true;
         return this.loadedDocs.ContainsValue(contentKey);
     }
@@ -101,16 +101,16 @@ public sealed class XsdSchema
         {
             // XSD 1.1: extending an xs:all with an xs:all yields one all group
             // holding the members of both
-            XsdModelGroup bg = AllGroupOf(baseParticle);
-            XsdModelGroup eg = AllGroupOf(ct.particle);
+            XsdModelGroup? bg = AllGroupOf(baseParticle);
+            XsdModelGroup? eg = AllGroupOf(ct.particle);
             if (bg != null && eg != null)
             {
                 // Clause 4.2.3.2: the min occurs of the effective content (cos-ct-extends
                 // demands the base's be equal anyway)
                 int min = ct.particle.min;
                 XsdModelGroup merged = new XsdModelGroup(XsdCompositor.All);
-                merged.particles.AddAll(bg.particles);
-                merged.particles.AddAll(eg.particles);
+                merged.particles.AddRange(bg.particles);
+                merged.particles.AddRange(eg.particles);
                 return new XsdParticle(min, 1, merged);
             }
         }
@@ -131,9 +131,9 @@ public sealed class XsdSchema
         List<XsdAttributeUse> ret = new(@base.Count + own.Count);
         HashSet<XsdName> skip = new();
         foreach (var use in own)
-            skip.Add(use.decl.name);
+            skip.Add(use.decl!.name);
         foreach (var use in @base)
-            if (!skip.Contains(use.decl.name))
+            if (!skip.Contains(use.decl!.name))
                 ret.Add(use);
         foreach (var use in own)
             if (!use.prohibited)
@@ -159,7 +159,7 @@ public sealed class XsdSchema
         if (depth > 64)
             return null;
         HashSet<XsdComplexType> seen = new();
-        XsdComplexType cur = ct;
+        XsdComplexType? cur = ct;
         while (cur != null && !seen.Contains(cur))
         {
             seen.Add(cur);
@@ -176,10 +176,10 @@ public sealed class XsdSchema
                 {
                     XsdOpenContent oc = cur.openContent;
                     if (XsdDerivation.Extension.Equals(cur.derivation) &&
-                        cur.baseType is XsdComplexType @base)
+                        cur.baseType is XsdComplexType base2)
                     {
                         // An extension's own open content unions with the base's
-                        XsdOpenContent baseEff = EffectiveOpenContentImpl(@base, depth + 1);
+                        XsdOpenContent? baseEff = EffectiveOpenContentImpl(base2, depth + 1);
                         if (baseEff != null && baseEff.wildcard != null && oc.wildcard != null)
                         {
                             XsdWildcard union = new XsdWildcard();
@@ -203,8 +203,8 @@ public sealed class XsdSchema
 
     private static string DescribeUnsupported(NotSupportedException ex)
     {
-        StackTraceElement[] trace = ex.StackTrace;
-        string where = trace.Length == 0 ? "" : " (" + trace[0].ClassName .Replace("com.helger.phoxtrot.xsd.", "") + "." + trace[0].MethodName + ")";
+        var frame = new System.Diagnostics.StackTrace(ex, false).GetFrame(0)?.GetMethod();
+        var where = frame == null ? "" : " (" + frame.DeclaringType?.Name + "." + frame.Name + ")";
         return "Not supported: " + ex.Message + where;
     }
 
@@ -225,11 +225,11 @@ public sealed class XsdSchema
     {
         try
         {
-            return action.Get();
+            return action();
         }
-        catch (XsdUnsupportedException ex)
+        catch (XsdUnsupportedException)
         {
-            throw ex;
+            throw;
         }
         catch (NotSupportedException ex)
         {
@@ -271,9 +271,9 @@ public sealed class XsdSchema
             chain.Add(cur);
             cur = @base;
         }
-        XsdParticle ret = cur.particle;
+        XsdParticle? ret = cur.particle;
         for (int i = chain.Count - 1; i >= 0; i--)
-            ret = CombineExtension(chain.Get(i), ret);
+            ret = CombineExtension(chain[i], ret);
         return ret;
     }
 
@@ -289,7 +289,7 @@ public sealed class XsdSchema
         HashSet<XsdComplexType> seen = new();
         XsdComplexType cur = ct;
         while (cur.baseType is XsdComplexType @base &&
-            !cur.derivation.IsEmpty &&
+            cur.derivation.Length != 0 &&
             !seen.Contains(cur))
         {
             seen.Add(cur);
@@ -297,12 +297,12 @@ public sealed class XsdSchema
             cur = @base;
         }
         List<XsdAttributeUse> uses = cur.attrUses;
-        XsdWildcard wc = cur.attrWildcard;
+        XsdWildcard? wc = cur.attrWildcard;
         for (int i = chain.Count - 1; i >= 0; i--)
         {
-            XsdComplexType step = chain.Get(i);
+            XsdComplexType step = chain[i];
             List<XsdAttributeUse> merged = MergeAttrs(uses, step.attrUses);
-            XsdWildcard stepWC = step.attrWildcard;
+            XsdWildcard? stepWC = step.attrWildcard;
             bool extension = XsdDerivation.Extension.Equals(step.derivation);
             if (stepWC == null)
             {
@@ -348,8 +348,8 @@ public sealed class XsdSchema
     {
         HashSet<string> blocked = new(head.blocked);
         if (head.type is XsdComplexType ht)
-            blocked.AddAll(ht.block);
-        if (blocked.IsEmpty)
+            blocked.UnionWith(ht.block);
+        if (blocked.Count == 0)
             return true;
         if (blocked.Contains(XsdDerivation.Substitution))
             return false;
@@ -375,10 +375,10 @@ public sealed class XsdSchema
         HashSet<XsdName> seen = new();
         List<XsdName> stack = new();
         stack.Add(decl.name);
-        while (stack.IsNotEmpty)
+        while (stack.Count != 0)
         {
             XsdName head = stack.RemoveLast();
-            List<XsdElementDecl> members = this.substMembers.Get(head);
+            List<XsdElementDecl>? members = this.substMembers.Get(head);
             if (members == null)
                 continue;
             foreach (var member in members)
@@ -405,22 +405,22 @@ public sealed class XsdSchema
             return;
         List<XsdParticle> stack = new();
         stack.Add(particle);
-        while (stack.IsNotEmpty)
+        while (stack.Count != 0)
         {
             XsdParticle p = stack.RemoveLast();
             if (p.term is XsdElementDecl decl)
-                @out.Put(decl.name, decl);
+                @out[decl.name] = decl;
             else
                 if (p.term is XsdModelGroup mg)
                     for (int i = mg.particles.Count - 1; i >= 0; i--)
-                        stack.Add(mg.particles.Get(i));
+                        stack.Add(mg.particles[i]);
         }
     }
 
 
     internal List<XsdElementDecl> SubstMembersOf(XsdName head)
     {
-        List<XsdElementDecl> ret = this.substMembers.Get(head);
+        List<XsdElementDecl>? ret = this.substMembers.Get(head);
         return ret == null ? new() : ret;
     }
 
@@ -437,7 +437,6 @@ public sealed class XsdSchema
     public static XsdSchema Compile(List<XsdSchemaSource> sources, XsdVersion version, XsdCompileOptions? options)
     {
         ValueEnforcer.NotNull(sources, "Sources");
-        ValueEnforcer.NotNull(version, "Version");
         XsdCompileOptions realOptions = options != null ? options : new XsdCompileOptions();
         return NoVerdictOnMissingFunctionality(() => new XsdCompiler(version, realOptions).Compile(sources));
     }
@@ -604,7 +603,7 @@ public sealed class XsdSchema
     public override string ToString()
     {
         return "XsdSchema[" +
-            this.version.ID +
+            (this.version == XsdVersion.V11 ? "1.1" : "1.0") +
             ", " +
             this.elements.Count +
             " elements, " +

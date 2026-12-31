@@ -28,8 +28,8 @@ sealed class XsdDeclAttribution
     {
         return !decl.hasDefault &&
             !decl.hasFixed &&
-            decl.constraints.IsEmpty &&
-            decl.alternatives.IsEmpty;
+            decl.constraints.Count == 0 &&
+            decl.alternatives.Count == 0;
     }
 
     /// <summary>
@@ -59,18 +59,18 @@ sealed class XsdDeclAttribution
     /// </summary>
     internal static HashSet<XsdName>? SplitNames(XsdSchema schema, XsdParticle? particle, Dictionary<XsdName, XsdElementDecl> decls)
     {
-        HashSet<XsdName> ret = null;
+        HashSet<XsdName>? ret = null;
         if (particle != null)
         {
             List<XsdParticle> stack = new();
             stack.Add(particle);
-            while (stack.IsNotEmpty)
+            while (stack.Count != 0)
             {
                 XsdParticle p = stack.RemoveLast();
                 if (p.term is XsdElementDecl decl)
                 {
                     // Fast path: the declaration the map holds for its name
-                    if (decl != decls.Get(decl.name) && !IsInterchangeable(decl, decls.Get(decl.name)))
+                    if (decl != decls.GetValueOrDefault(decl.name) && !IsInterchangeable(decl, decls.GetValueOrDefault(decl.name)))
                     {
                         if (ret == null)
                             ret = new();
@@ -80,21 +80,21 @@ sealed class XsdDeclAttribution
                 else
                     if (p.term is XsdModelGroup mg)
                         for (int i = mg.particles.Count - 1; i >= 0; i--)
-                            stack.Add(mg.particles.Get(i));
+                            stack.Add(mg.particles[i]);
             }
         }
-        if (schema.substMembers.IsEmpty)
+        if (schema.substMembers.Count == 0)
             return ret;
         // A local declaration beside the head of a substitution group with a
         // member of the same name: the member's global declaration may govern too
-        foreach (var entry in decls.EntrySet())
+        foreach (var entry in decls)
         {
             XsdName name = entry.Key;
-            XsdElementDecl global = schema.elements.Get(name);
+            XsdElementDecl? global = schema.elements.Get(name);
             if (global == null || IsInterchangeable(entry.Value, global))
                 continue;
-            foreach (var head in decls.EntrySet())
-                if (!head.Key .Equals(name) && schema.MatchesElementName(head.Value, name))
+            foreach (var head in decls)
+                if (!head.Key.Equals(name) && schema.MatchesElementName(head.Value, name))
                 {
                     if (ret == null)
                         ret = new();
@@ -113,10 +113,10 @@ sealed class XsdDeclAttribution
     {
         if (particle == null)
             return null;
-        XsdElementDecl ret = null;
+        XsdElementDecl? ret = null;
         List<XsdParticle> stack = new();
         stack.Add(particle);
-        while (stack.IsNotEmpty)
+        while (stack.Count != 0)
         {
             XsdParticle p = stack.RemoveLast();
             if (p.max == 0)
@@ -133,7 +133,7 @@ sealed class XsdDeclAttribution
             else
                 if (p.term is XsdModelGroup mg)
                     for (int i = mg.particles.Count - 1; i >= 0; i--)
-                        stack.Add(mg.particles.Get(i));
+                        stack.Add(mg.particles[i]);
         }
         return ret;
     }
@@ -147,16 +147,16 @@ sealed class XsdDeclAttribution
     /// be told; the caller then goes by the name. It works on children that do
     /// not match the model too: those up to the defect are attributed.
     /// </summary>
-    internal static void AttributeDecls(XsdSchema schema, ChildModel model, List<IXdmNode> kids, XsdElementDecl[] decls)
+    internal static void AttributeDecls(XsdSchema schema, ChildModel model, List<IXdmNode> kids, XsdElementDecl?[] decls)
     {
-        HashSet<XsdName> split = model.split;
+        HashSet<XsdName>? split = model.split;
         int kidsCount = kids.Count;
         XsdName[] names = new XsdName[kidsCount];
         bool open = false;
         for (int i = 0; i < kidsCount; i++)
         {
-            names[i] = XsdInstanceValidator.NameOf(kids.Get(i));
-            if (decls[i] == null && split.Contains(names[i]))
+            names[i] = XsdInstanceValidator.NameOf(kids[i]);
+            if (decls[i] == null && split!.Contains(names[i]))
                 open = true;
         }
         if (!open)
@@ -164,9 +164,9 @@ sealed class XsdDeclAttribution
         if (!model.nfaTried)
         {
             model.nfaTried = true;
-            model.nfa = XsdExplain.BuildAttributionNfa(model.particle);
+            model.nfa = XsdExplain.BuildAttributionNfa(model.particle)!;
         }
-        XsdExplain.Nfa nfa = model.nfa;
+        XsdExplain.Nfa? nfa = model.nfa;
         if (nfa == null)
         {
             // An xs:all, where a name has one particle (UPA) unless others of the
@@ -174,23 +174,23 @@ sealed class XsdDeclAttribution
             // automaton: the matcher that decides the content tells which
             // declaration completes it
             for (int i = 0; i < kidsCount; i++)
-                if (decls[i] == null && split.Contains(names[i]))
+                if (decls[i] == null && split!.Contains(names[i]))
                 {
-                    XsdElementDecl decl = SoleDecl(model.particle, names[i]);
+                    XsdElementDecl? decl = SoleDecl(model.particle, names[i]);
                     if (decl == null && model.particle != null)
                     {
-                        decl = XsdContentMatcher.AttributedDecl(schema, model.particle, model.openContent, kids, i);
+                        decl = XsdContentMatcher.AttributedDecl(schema, model.particle, model.openContent, kids, i)!;
                         if (decl != null && !decl.name.Equals(names[i]))
                         {
                             // A member of the declaration's substitution group
-                            decl = schema.elements.Get(names[i]);
+                            decl = schema.elements.Get(names[i])!;
                         }
                     }
                     decls[i] = decl;
                 }
             return;
         }
-        XsdOpenContent oc = model.openContent;
+        XsdOpenContent? oc = model.openContent;
         BitSet start = new BitSet();
         start.Set(nfa.start);
         BitSet cur = nfa.Closure(start);
@@ -199,14 +199,14 @@ sealed class XsdDeclAttribution
             XsdName name = names[i];
             BitSet elem = new BitSet();
             BitSet wild = new BitSet();
-            XsdElementDecl by = null;
+            XsdElementDecl? by = null;
             bool same = true;
             for (int q = cur.NextSetBit(0); q >= 0; q = cur.NextSetBit(q + 1))
-                foreach (var edge in nfa.@out.Get(q))
+                foreach (var edge in nfa.@out[q])
                 {
                     if (!XsdExplain.LabelMatches(schema, edge.Label, name))
                         continue;
-                    XsdElementDecl decl = edge.Label .decl;
+                    XsdElementDecl? decl = edge.Label.decl;
                     if (decl == null)
                     {
                         wild.Set(edge.To);
@@ -219,7 +219,7 @@ sealed class XsdDeclAttribution
                     }
                     elem.Set(edge.To);
                     same = same && (by == null || by == decl);
-                    by = decl;
+                    by = decl!;
                 }
             if (!elem.IsEmpty)
             {

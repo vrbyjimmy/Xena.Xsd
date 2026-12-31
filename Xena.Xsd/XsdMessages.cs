@@ -36,8 +36,8 @@ sealed class XsdMessages
                         !XsdConstants.NsMessages.Equals(XsdNodes.NamespaceUri(msg)) ||
                         !"message".Equals(XsdNodes.LocalName(msg)))
                         continue;
-                    string lang = XsdNodes.AttrNS(msg, XsdConstants.NsXml, "lang");
-                    ret.Add(new XsdMessage(XsdNodes.AttrOrEmpty(msg, "rule"), lang == null ? "" : lang.Strip(), msg.StringValue .Strip(), XsdNodes.AttrOrEmpty(msg, "on")));
+                    string? lang = XsdNodes.AttrNS(msg, XsdConstants.NsXml, "lang");
+                    ret.Add(new XsdMessage(XsdNodes.AttrOrEmpty(msg, "rule"), lang == null ? "" : JavaText.Strip(lang), JavaText.Strip(msg.StringValue), XsdNodes.AttrOrEmpty(msg, "on")));
                 }
             }
         }
@@ -51,16 +51,16 @@ sealed class XsdMessages
     /// </summary>
     internal static XsdError PickMessage(XsdError error, List<XsdMessage> messages, string language)
     {
-        if (messages.IsEmpty)
+        if (messages.Count == 0)
             return error;
-        string lang = language.ToLowerInvariant(CultureInfo.Root);
-        XsdMessage pick = null;
-        if (!lang.IsEmpty)
+        string lang = language.ToLowerInvariant();
+        XsdMessage? pick = null;
+        if (lang.Length != 0)
         {
             int dash = lang.IndexOf('-');
             string primary = dash < 0 ? lang : lang[0..dash];
             foreach (var msg in messages)
-                if (msg.Lang .ToLowerInvariant(CultureInfo.Root).Equals(lang))
+                if (msg.Lang.ToLowerInvariant().Equals(lang))
                 {
                     pick = msg;
                     break;
@@ -68,8 +68,8 @@ sealed class XsdMessages
             if (pick == null)
                 foreach (var msg in messages)
                 {
-                    string msgLang = msg.Lang .ToLowerInvariant(CultureInfo.Root);
-                    if (msgLang.Equals(primary) || (!msgLang.IsEmpty && msgLang.StartsWith(primary + "-", StringComparison.Ordinal)))
+                    string msgLang = msg.Lang.ToLowerInvariant();
+                    if (msgLang.Equals(primary) || (msgLang.Length != 0 && msgLang.StartsWith(primary + "-", StringComparison.Ordinal)))
                     {
                         pick = msg;
                         break;
@@ -78,13 +78,13 @@ sealed class XsdMessages
         }
         if (pick == null)
             foreach (var msg in messages)
-                if (msg.Lang .IsEmpty)
+                if (msg.Lang.Length == 0)
                 {
                     pick = msg;
                     break;
                 }
         if (pick == null)
-            pick = messages.FirstOrNull;
-        return new XsdError(error.Line, error.Column, error.Code, pick.Text().IsEmpty ? error.Message : pick.Text(), pick.Rule, error.Path(), error.Kind, error.Particle());
+            pick = messages.FirstOrNull()!;
+        return new XsdError(error.Line, error.Column, error.Code, pick!.Text.Length == 0 ? error.Message : pick.Text, pick.Rule, error.Path, error.Kind, error.Particle);
     }
 }

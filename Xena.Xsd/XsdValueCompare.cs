@@ -63,7 +63,7 @@ sealed class XsdValueCompare
         {
             return AtomicCaster.CastFromString(lexical, target, null);
         }
-        catch (XPathException ex)
+        catch (XPathException)
         {
             return null;
         }
@@ -105,9 +105,9 @@ sealed class XsdValueCompare
         {
             int c = SecondsAfter(@ref, a).CompareTo(SecondsAfter(@ref, b));
             if (ret == null)
-                ret = (int.Signum(c));
+                ret = (Math.Sign(c));
             else
-                if (ret.Value != int.Signum(c))
+                if (ret.Value != Math.Sign(c))
                     return null;
         }
         return ret;
@@ -126,11 +126,11 @@ sealed class XsdValueCompare
         // The g* types have no order in XPath; XSD orders them on their reference
         // dates (go-xslt compares the time line value of every date/time type)
         if (a.Type == b.Type &&
-            a.Type .IsDateTimeFamily &&
+            a.Type.IsDateTimeFamily &&
             IsGType(a.Type) &&
             a.Value is XdmDateTimeValue ta &&
             b.Value is XdmDateTimeValue tb)
-            return (int.Signum(ta.CompareTo(tb, a.Type, 0)));
+            return (Math.Sign(ta.CompareTo(tb, a.Type, 0)));
         if (IsNaNImpl(a) || IsNaNImpl(b))
             return null;
         try
@@ -139,7 +139,7 @@ sealed class XsdValueCompare
             ctx.SetImplicitTimezoneMinutes(0);
             return (AtomicComparator.CompareForOrder(a, b, null, ctx));
         }
-        catch (XPathException ex)
+        catch (XPathException)
         {
             return null;
         }
@@ -167,10 +167,10 @@ sealed class XsdValueCompare
     }
 
     /// <summary>Cast two lexical forms (each collapsed) to a type and order them.</summary>
-    internal static int? CompareLexical(string a, string b, AtomicType type)
+    internal static int? CompareLexical(string aText, string bText, AtomicType type)
     {
-        XdmAtomic a = CastOrNull(XsdWhiteSpace.CollapseText(aText), type);
-        XdmAtomic b = CastOrNull(XsdWhiteSpace.CollapseText(bText), type);
+        XdmAtomic? a = CastOrNull(XsdWhiteSpace.CollapseText(aText), type);
+        XdmAtomic? b = CastOrNull(XsdWhiteSpace.CollapseText(bText), type);
         if (a == null || b == null)
             return null;
         return Compare(a, b);

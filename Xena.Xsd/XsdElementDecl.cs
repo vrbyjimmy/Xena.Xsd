@@ -13,7 +13,7 @@ sealed class XsdElementDecl : IXsdTerm
     internal List<XsdDocumentation> docs = new();
     /// <summary>The msg:message entries of the declaration's appinfo.</summary>
     internal List<XsdMessage> msgs = new();
-    internal IXsdType type;
+    internal IXsdType? type;
     internal bool nillable;
     internal bool @abstract;
     /// <summary>Substitution-group affiliations (global elements; a 1.1 list may name several heads).</summary>
@@ -33,7 +33,7 @@ sealed class XsdElementDecl : IXsdTerm
     /// without keeping the schema document; <code>null</code> without a value
     /// constraint.
     /// </summary>
-    internal IXdmNode valueConstraintScope;
+    internal IXdmNode? valueConstraintScope;
     /// <summary>Derivation methods blocked for xsi:type substitution.</summary>
     internal HashSet<string> blocked = new();
     /// <summary>Derivation methods this element forbids for substitution-group members.</summary>

@@ -40,8 +40,8 @@ sealed class XsdValidationRun
     /// </summary>
     internal sealed class ChildModel
     {
-        internal readonly XsdParticle particle;
-        internal readonly XsdOpenContent openContent;
+        internal readonly XsdParticle? particle;
+        internal readonly XsdOpenContent? openContent;
         /// <summary>The type's effective assertions (1.1).</summary>
         internal List<XsdAssertion> asserts = new();
         internal Dictionary<XsdName, XsdElementDecl> decls = new();
@@ -50,9 +50,9 @@ sealed class XsdValidationRun
         /// governing a child (XsdDeclAttribution); <code>null</code> for
         /// nearly every model, where the lookup by name is the answer.
         /// </summary>
-        internal HashSet<XsdName> split;
+        internal HashSet<XsdName>? split;
         /// <summary>The automaton of the model, built when the children of one must be followed.</summary>
-        internal XsdExplain.Nfa nfa;
+        internal XsdExplain.Nfa? nfa;
         internal bool nfaTried;
         /// <summary>
         /// Whether the model has a wildcard particle as well as element particles,
@@ -60,7 +60,7 @@ sealed class XsdValidationRun
         /// </summary>
         internal bool elementsAndWildcards;
         /// <summary>The exact automaton of the model for the validation-path, built on first use.</summary>
-        internal XsdExplain.Nfa pathNfa;
+        internal XsdExplain.Nfa? pathNfa;
         internal bool pathNfaTried;
         internal Dictionary<XsdName, List<string>> fixedsByName = new();
         internal readonly List<XsdWildcard> skipWc = new();
@@ -104,7 +104,7 @@ sealed class XsdValidationRun
     {}
 
     /// <summary>The key/unique table of one scope element (see .recordKeyTable).</summary>
-    internal sealed record RecordedTable(IXdmNode Host, XsdIdentityValidator. KeyTable Table)
+    internal sealed record RecordedTable(IXdmNode Host, XsdIdentityValidator.KeyTable Table)
     {}
 
     /// <summary>
@@ -116,32 +116,32 @@ sealed class XsdValidationRun
     {}
 
     private readonly XsdSchema schema;
-    private readonly IXdmNode document;
+    private readonly IXdmNode? document;
 
     private Dictionary<XsdComplexType, ChildModel> childModels = new();
     private Dictionary<string, IdBinding> bound = new();
     private readonly List<string> refs = new();
-    private Dictionary<IXdmNode, IXsdType> typeCache = new();
+    private Dictionary<IXdmNode, IXsdType?> typeCache = new();
     private readonly HashSet<IXdmNode> unassessed = new();
     /*
       * The parent asked for last by elementDeclOf, its child elements and the
       * declarations attributed to them (null slots: by name).
       */
-    private IXdmNode posParent;
-    private List<IXdmNode> posKids;
-    private XsdElementDecl[] posDecls;
+    private IXdmNode? posParent;
+    private List<IXdmNode>? posKids;
+    private XsdElementDecl[]? posDecls;
 
     /*
       * The node tables handed up to a keyref (XSD 1.1 section 3.11.5): the
       * number of open elements with a keyref per referenced constraint name, and
       * the key/unique tables built below them per name, in the order their scope
-      * elements were entered. A list is dropped when the last keyref referring to
+      * elements were entered.A list is dropped when the last keyref referring to
       * it closes; nothing is recorded for a name no open keyref refers to.
       */
     private Dictionary<XsdName, int[]> openRefers = new();
     private Dictionary<XsdName, List<RecordedTable>> recordedTables = new();
 
-    private XsdErrorCollector collector;
+    private XsdErrorCollector? collector;
     private bool elementScope;
     private bool lenientEntities;
     private int depth;
@@ -152,35 +152,35 @@ sealed class XsdValidationRun
       * tree). null while nothing records them, which is the case on the string
       * Validate path.
       */
-    private Dictionary<IXdmNode, IXsdType> nodeTypes;
-    private Dictionary<IXdmNode, XsdElementDecl> nodeDecls;
-    private HashSet<IXdmNode> nodeNilled;
-    private Dictionary<IXdmNode, List<DefaultAttr>> nodeDefaults;
-    private Dictionary<IXdmNode, DefaultContent> nodeDefaultContent;
+    private Dictionary<IXdmNode, IXsdType>? nodeTypes;
+    private Dictionary<IXdmNode, XsdElementDecl>? nodeDecls;
+    private HashSet<IXdmNode>? nodeNilled;
+    private Dictionary<IXdmNode, List<DefaultAttr>>? nodeDefaults;
+    private Dictionary<IXdmNode, DefaultContent>? nodeDefaultContent;
     /*
       * The types simple-typed nodes validated against, for the typed view of XSD
-      * 1.1 assertions. null unless the schema has assertions.
+      * 1.1 assertions.null unless the schema has assertions.
       */
-    private Dictionary<IXdmNode, XsdSimpleType> assertTypes;
+    private Dictionary<IXdmNode, XsdSimpleType>? assertTypes;
     /*
-      * The number of open elements whose complex type has assertions. While it is
+      * The number of open elements whose complex type has assertions.While it is
       * zero, nothing recorded in m_aAssertTypes can be read again.
       */
     private int openAssertedElements;
-    private XsdBridge assertBridge;
+    private XsdBridge? assertBridge;
     /*
       * The schema types of the assertion trees of this run by pair of types, so
       * that all nodes with the same pair share one immutable annotation instead
       * of deriving it again per node.
       */
-    private Dictionary<XsdBridge.TypeKey, XdmSchemaType> assertSchemaTypes;
+    private Dictionary<XsdBridge.TypeKey, XdmSchemaType>? assertSchemaTypes;
     /*
       * The schema normalised values of the elements with simple content whose
       * value constraint supplied it (cvc-elt 5.1), for $value and the assertion
-      * tree. Recorded only while an element with assertions is open, emptied with
+      * tree.Recorded only while an element with assertions is open, emptied with
       * m_aAssertTypes, created on first use.
       */
-    private Dictionary<IXdmNode, string> suppliedText;
+    private Dictionary<IXdmNode, string>? suppliedText;
 
     /// <summary>
     /// Create a run without an instance document, so no unparsed entity is
@@ -243,7 +243,7 @@ sealed class XsdValidationRun
     internal int OpenKeyrefHost(XsdName refer)
     {
         this.openRefers.ComputeIfAbsent(refer, k => new int[1])[0]++;
-        List<RecordedTable> tables = this.recordedTables.Get(refer);
+        List<RecordedTable>? tables = this.recordedTables.GetValueOrDefault(refer);
         return tables == null ? 0 : tables.Count;
     }
 
@@ -253,7 +253,7 @@ sealed class XsdValidationRun
     /// </summary>
     internal void CloseKeyrefHost(XsdName refer)
     {
-        int[] count = this.openRefers.Get(refer);
+        int[]? count = this.openRefers.GetValueOrDefault(refer);
         if (count != null && --count[0] <= 0)
         {
             this.openRefers.Remove(refer);
@@ -265,7 +265,7 @@ sealed class XsdValidationRun
     /// Record the key/unique table of a scope element if an open keyref refers
     /// to its constraint (see .openKeyrefHost).
     /// </summary>
-    internal void RecordKeyTable(XsdName name, IXdmNode host, XsdIdentityValidator. KeyTable table)
+    internal void RecordKeyTable(XsdName name, IXdmNode host, XsdIdentityValidator.KeyTable table)
     {
         if (this.openRefers.ContainsKey(name))
             this.recordedTables.ComputeIfAbsent(name, k => new()).Add(new RecordedTable(host, table));
@@ -274,7 +274,7 @@ sealed class XsdValidationRun
 
     internal List<RecordedTable> GetRecordedKeyTables(XsdName name, int from)
     {
-        List<RecordedTable> tables = this.recordedTables.Get(name);
+        List<RecordedTable>? tables = this.recordedTables.GetValueOrDefault(name);
         if (tables == null || from >= tables.Count)
             return new();
         return new(tables.SubList(from, tables.Count));
@@ -377,7 +377,7 @@ sealed class XsdValidationRun
     internal void NoteNodeDeclaration(IXdmNode element, XsdElementDecl decl)
     {
         if (this.nodeDecls != null)
-            this.nodeDecls.Put(element, decl);
+            this.nodeDecls[element] = decl;
     }
 
     /// <summary>
@@ -390,7 +390,7 @@ sealed class XsdValidationRun
     {
         if (this.nodeTypes == null || node == null || type == null)
             return;
-        this.nodeTypes.Put(node, type);
+        this.nodeTypes[node] = type;
     }
 
     /// <summary>
@@ -431,7 +431,7 @@ sealed class XsdValidationRun
     {
         if (this.nodeDefaultContent == null)
             return;
-        this.nodeDefaultContent.Put(element, new DefaultContent(value, type));
+        this.nodeDefaultContent[element] = new DefaultContent(value, type);
     }
 
     internal bool IsAssertTypesRecorded => this.assertTypes != null;
@@ -464,9 +464,9 @@ sealed class XsdValidationRun
         // nothing was recorded since the last emptying
         if (this.openAssertedElements == 0)
         {
-            if (this.assertTypes != null && this.assertTypes.IsNotEmpty)
+            if (this.assertTypes != null && this.assertTypes.Count != 0)
                 this.assertTypes.Clear();
-            if (this.suppliedText != null && this.suppliedText.IsNotEmpty)
+            if (this.suppliedText != null && this.suppliedText.Count != 0)
                 this.suppliedText.Clear();
         }
     }
@@ -488,13 +488,13 @@ sealed class XsdValidationRun
             return;
         if (this.suppliedText == null)
             this.suppliedText = new();
-        this.suppliedText.Put(element, XsdInstanceValidator.ConstraintText(this, decl, element));
+        this.suppliedText[element] = XsdInstanceValidator.ConstraintText(this, decl, element);
     }
 
 
     internal string? GetSuppliedText(IXdmNode element)
     {
-        return this.suppliedText == null ? null : this.suppliedText.Get(element);
+        return this.suppliedText == null ? null : this.suppliedText.GetValueOrDefault(element);
     }
 
     /// <summary>
@@ -515,13 +515,13 @@ sealed class XsdValidationRun
             type == null ||
             type == XsdSimpleType.Absent)
             return;
-        this.assertTypes.Put(node, type);
+        this.assertTypes[node] = type;
     }
 
 
     internal XsdSimpleType? GetAssertType(IXdmNode node)
     {
-        return this.assertTypes == null ? null : this.assertTypes.Get(node);
+        return this.assertTypes == null ? null : this.assertTypes.GetValueOrDefault(node);
     }
 
     /// <summary>
@@ -542,12 +542,12 @@ sealed class XsdValidationRun
         XsdSimpleType valueType = type;
         if (type.variety == XsdVariety.Union)
         {
-            XsdSimpleType member = XsdTypeDefinition.AcceptingMember(type, value, at, this.schema.version);
+            XsdSimpleType? member = XsdTypeDefinition.AcceptingMember(type, value, at, this.schema.version);
             if (member != null)
                 valueType = member;
         }
         XsdBridge bridge = this.assertBridge;
-        return this.assertSchemaTypes.ComputeIfAbsent(new XsdBridge.TypeKey(type, valueType), k => XdmSchemaType.Of(bridge.DefinitionOf(k.Type()), bridge.DefinitionOf(k.ValueType)));
+        return this.assertSchemaTypes!.ComputeIfAbsent(new XsdBridge.TypeKey(type, valueType), k => XdmSchemaType.Of(bridge.DefinitionOf(k.Type), bridge.DefinitionOf(k.ValueType)));
     }
 
     /// <summary>
@@ -569,11 +569,11 @@ sealed class XsdValidationRun
     /// </summary>
     private void BindID(string value, IXdmNode element, IXdmNode source)
     {
-        IdBinding prev = this.bound.Get(value);
-        if (prev != null && prev.Src() != source && !this.elementScope)
+        IdBinding? prev = this.bound.GetValueOrDefault(value);
+        if (prev != null && prev.Src != source && !this.elementScope)
             if (!IsXsd11 || prev.El != element)
                 throw XsdCompiler.Invalid("cvc-id.2", "duplicate ID value " + XsdLexHelper.Quote(value));
-        this.bound.Put(value, new IdBinding(element, source));
+        this.bound[value] = new IdBinding(element, source);
     }
 
     /// <summary>
@@ -608,7 +608,7 @@ sealed class XsdValidationRun
             return;
         switch (type.variety)
         {
-            case Atomic:
+            case XsdVariety.Atomic:
             {
                 AtomicType prim = type.CachedPrim;
                 if (prim != AtomicType.Id && prim != AtomicType.IdRef && prim != AtomicType.Entity)
@@ -631,7 +631,7 @@ sealed class XsdValidationRun
                     }
                 return;
             }
-            case List:
+            case XsdVariety.List:
             {
                 if (type.item == null)
                     return;
@@ -656,7 +656,7 @@ sealed class XsdValidationRun
                     {
                         XsdSimpleTypeValidator.Validate(member, value, this.schema.version);
                     }
-                    catch (XsdInvalidException ex)
+                    catch (XsdInvalidException)
                     {
                         valid = false;
                     }
@@ -666,6 +666,7 @@ sealed class XsdValidationRun
                         return;
                     }
                 }
+                return;
             }
         }
     }
@@ -697,7 +698,7 @@ sealed class XsdValidationRun
         HashSet<XsdModelGroup> seen = new();
         List<XsdParticle> stack = new();
         stack.Add(model.particle);
-        while (stack.IsNotEmpty)
+        while (stack.Count != 0)
         {
             XsdParticle particle = stack.RemoveLast();
             if (particle.term is XsdElementDecl decl)
@@ -714,29 +715,29 @@ sealed class XsdValidationRun
                 else
                     if (particle.term is XsdModelGroup mg && seen.Add(mg))
                         for (int i = mg.particles.Count - 1; i >= 0; i--)
-                            stack.Add(mg.particles.Get(i));
+                            stack.Add(mg.particles[i]);
         }
     }
 
     /// <summary>go-xslt <code>childModelOf</code>.</summary>
     internal ChildModel ChildModelOf(XsdComplexType type)
     {
-        ChildModel cached = this.childModels.Get(type);
+        ChildModel? cached = this.childModels.GetValueOrDefault(type);
         if (cached != null)
             return cached;
         ChildModel ret = new ChildModel(this.schema.EffectiveParticle(type), this.schema.EffectiveOpenContent(type));
         XsdSchema.ContentDecls(ret.particle, ret.decls);
-        if (ret.decls.IsNotEmpty)
+        if (ret.decls.Count != 0)
             ret.split = XsdDeclAttribution.SplitNames(this.schema, ret.particle, ret.decls);
         CollectModel(ret);
-        ret.elementsAndWildcards = ret.elementsAndWildcards && ret.decls.IsNotEmpty;
+        ret.elementsAndWildcards = ret.elementsAndWildcards && ret.decls.Count != 0;
         // Children admitted by the open-content wildcard are assessed per its
         // processContents, exactly like model wildcards
         if (ret.openContent != null && ret.openContent.wildcard != null)
             ret.AddWildcard(ret.openContent.wildcard);
         if (IsXsd11 && this.schema.hasAsserts)
             ret.asserts = XsdAssertions.EffectiveAsserts(type);
-        this.childModels.Put(type, ret);
+        this.childModels[type] = ret;
         return ret;
     }
 
@@ -751,12 +752,12 @@ sealed class XsdValidationRun
     {
         // One lookup for the common case of a resolved type; a cached null (no
         // type could be determined) needs the second
-        IXsdType cached = this.typeCache.Get(element);
+        IXsdType? cached = this.typeCache.GetValueOrDefault(element);
         if (cached != null || this.typeCache.ContainsKey(element))
             return cached;
         // The uncached ancestors up to the first cached one, innermost first
         List<IXdmNode> chain = new();
-        IXdmNode cur = element;
+        IXdmNode? cur = element;
         while (cur != null && cur.IsElement && !this.typeCache.ContainsKey(cur))
         {
             chain.Add(cur);
@@ -764,41 +765,41 @@ sealed class XsdValidationRun
         }
         for (int i = chain.Count - 1; i >= 0; i--)
         {
-            IXdmNode el = chain.Get(i);
+            IXdmNode el = chain[i];
             XsdName name = XsdInstanceValidator.NameOf(el);
-            XsdElementDecl decl = null;
-            IXdmNode parent = el.Parent;
-            if (parent != null && parent.IsElement && this.typeCache.Get(parent) is XsdComplexType pt)
-                decl = ChildModelOf(pt).decls.Get(name);
+            XsdElementDecl? decl = null;
+            IXdmNode? parent = el.Parent;
+            if (parent != null && parent.IsElement && this.typeCache.GetValueOrDefault(parent) is XsdComplexType pt)
+                decl = ChildModelOf(pt).decls.GetValueOrDefault(name)!;
             if (decl == null)
             {
                 // The document element, a substitution-group member, or a child
                 // admitted by a lax wildcard (whose own global declaration governs,
                 // as in validateChildren) - and the same fallback keeps the walk
                 // going when an ancestor is itself unresolvable
-                decl = this.schema.elements.Get(name);
+                decl = this.schema.elements.Get(name)!;
             }
-            IXsdType type = decl == null ? null : decl.type;
+            IXsdType? type = decl == null ? null : decl.type;
             // An xsi:type on the instance overrides the declared type
-            string xsiType = XsdNodes.AttrNS(el, XsdConstants.NsXsi, "type");
+            string? xsiType = XsdNodes.AttrNS(el, XsdConstants.NsXsi, "type");
             if (xsiType != null)
                 try
                 {
                     type = XsdInstanceValidator.ResolveInstanceType(this, el, xsiType);
                 }
-                catch (XsdInvalidException ex)
+                catch (XsdInvalidException)
                 {
                     // keeps the declared type
                 }
             else
-                if (decl != null && IsXsd11 && decl.alternatives.IsNotEmpty)
+                if (decl != null && IsXsd11 && decl.alternatives.Count != 0)
                 {
                     // Otherwise the type a type alternative selects governs it (XSD 1.1
                     // section 3.3.4.1, the selected type definition), and so the types
                     // below it
                     try
                     {
-                        IXsdType alternative = XsdAssertions.SelectAlternativeType(this, decl, el);
+                        IXsdType? alternative = XsdAssertions.SelectAlternativeType(this, decl, el);
                         if (alternative != null)
                             type = alternative;
                     }
@@ -807,9 +808,9 @@ sealed class XsdValidationRun
                         // keeps the declared type; the validation of the element reports it
                     }
                 }
-            this.typeCache.Put(el, type);
+            this.typeCache[el] = type;
         }
-        return this.typeCache.Get(element);
+        return this.typeCache.GetValueOrDefault(element);
     }
 
     /// <summary>
@@ -835,9 +836,9 @@ sealed class XsdValidationRun
             this.posKids = kids;
             this.posDecls = decls;
         }
-        for (int i = 0; i < this.posKids.Count; i++)
-            if (this.posKids.Get(i) == element)
-                return this.posDecls[i];
+        for (int i = 0; i < this.posKids!.Count; i++)
+            if (this.posKids[i] == element)
+                return this.posDecls![i];
         return null;
     }
 
@@ -853,17 +854,17 @@ sealed class XsdValidationRun
     internal XsdElementDecl? ElementDeclOf(IXdmNode element)
     {
         XsdName name = XsdInstanceValidator.NameOf(element);
-        IXdmNode parent = element.Parent;
+        IXdmNode? parent = element.Parent;
         if (parent != null && parent.IsElement && ElementTypeOf(parent) is XsdComplexType pt)
         {
             ChildModel model = ChildModelOf(pt);
-            XsdElementDecl decl = model.decls.Get(name);
+            XsdElementDecl? decl = model.decls.GetValueOrDefault(name);
             if (decl != null)
             {
                 // Fast path: one declaration of the name, or several alike
                 if (model.split == null || !model.split.Contains(name))
                     return decl;
-                XsdElementDecl matched = MatchedDecl(parent, model, element);
+                XsdElementDecl? matched = MatchedDecl(parent, model, element);
                 return matched != null ? matched : decl;
             }
         }
@@ -883,11 +884,11 @@ sealed class XsdValidationRun
     /// </summary>
     internal bool IsICNodeVisible(IXdmNode node)
     {
-        for (IXdmNode cur = node; cur != null && cur.IsElement; cur = cur.Parent)
+        for (IXdmNode? cur = node; cur != null && cur.IsElement; cur = cur.Parent)
         {
             if (this.unassessed.Contains(cur))
                 return false;
-            IXdmNode par = cur.Parent;
+            IXdmNode? par = cur.Parent;
             if (par == null || !par.IsElement)
                 break;
             if (!(ElementTypeOf(par) is XsdComplexType pt))

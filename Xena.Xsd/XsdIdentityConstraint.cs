@@ -17,12 +17,12 @@ sealed class XsdIdentityConstraint
     /// <summary>The referenced key or unique of a keyref.</summary>
     internal XsdName refer = XsdName.None;
     /// <summary>The restricted XPath of the selector, relative to the scope element.</summary>
-    internal CompiledXPath selector;
+    internal CompiledXPath? selector;
     /// <summary>
     /// The selector evaluated directly on the tree, or <code>null</code> if only
     /// the compiled XPath can evaluate it.
     /// </summary>
-    internal XsdIdentityPath selectorPath;
+    internal XsdIdentityPath? selectorPath;
     /// <summary>The selector's source text.</summary>
     internal string selectorSrc = "";
     /// <summary>One compiled expression per xs:field.</summary>

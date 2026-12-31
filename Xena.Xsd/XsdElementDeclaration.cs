@@ -18,7 +18,7 @@ sealed class XsdElementDeclaration : IXdmElementDeclaration
 
     public XdmQName Name => new XdmQName(this.decl.name.Space, this.decl.name.Local);
 
-    public IXdmTypeDefinition TypeDefinition => this.bridge.DefinitionOf(this.decl.type);
+    public IXdmTypeDefinition TypeDefinition => this.bridge.DefinitionOf(this.decl.type!);
 
     public bool IsNillable => this.decl.nillable;
 
@@ -47,7 +47,7 @@ sealed class XsdElementDeclaration : IXdmElementDeclaration
         XsdSchema schema = this.bridge.Schema;
         if (schema.elements.Get(this.decl.name) != this.decl || !schema.MatchesElementName(this.decl, wanted))
             return null;
-        XsdElementDecl member = schema.elements.Get(wanted);
+        XsdElementDecl? member = schema.elements.Get(wanted);
         return member == null ? null : new XsdElementDeclaration(this.bridge, member);
     }
 

@@ -100,7 +100,7 @@ sealed class XsdFacetValidator
 
     private static bool LexicalHasTZ(string value)
     {
-        string s = value.Strip();
+        string s = JavaText.Strip(value);
         int n = s.Length;
         if (n > 0 && s[n - 1] == 'Z')
             return true;
@@ -124,9 +124,9 @@ sealed class XsdFacetValidator
     {
         switch (prim)
         {
-            case HexBinary:
+            case AtomicType.HexBinary:
                 return DropSpace(value).Length / 2;
-            case Base64Binary:
+            case AtomicType.Base64Binary:
             {
                 string s = DropSpace(value);
                 int end = s.Length;
@@ -139,7 +139,7 @@ sealed class XsdFacetValidator
                 return n;
             }
             default:
-                return value.CodePointCount(0, value.Length);
+                return Arith.CodePointCount(value);
         }
     }
 
@@ -159,7 +159,7 @@ sealed class XsdFacetValidator
 
     private static int[] CountDigits(string value)
     {
-        string v = value.Strip();
+        string v = JavaText.Strip(value);
         int start = 0;
         while (start < v.Length && (v[start] == '+' || v[start] == '-'))
             start++;
@@ -170,7 +170,7 @@ sealed class XsdFacetValidator
         if (dot >= 0)
         {
             @int = v[0..dot];
-            frac = v[dot + 1..];
+            frac = v[(dot + 1)..];
         }
         int intStart = 0;
         while (intStart < @int.Length && @int[intStart] == '0')
@@ -187,10 +187,10 @@ sealed class XsdFacetValidator
     /// Compare two lexicals cast to the primitive (go-xslt
     /// <code>compareLexicals</code>).
     /// </summary>
-    private static int? CompareLexicals(string a, string b, AtomicType prim)
+    private static int? CompareLexicals(string aText, string bText, AtomicType prim)
     {
-        XdmAtomic a = XsdValueCompare.CastOrNull(aText.Strip(), prim);
-        XdmAtomic b = XsdValueCompare.CastOrNull(bText.Strip(), prim);
+        XdmAtomic? a = XsdValueCompare.CastOrNull(JavaText.Strip(aText), prim);
+        XdmAtomic? b = XsdValueCompare.CastOrNull(JavaText.Strip(bText), prim);
         if (a == null || b == null)
             return null;
         return XsdValueCompare.Compare(a, b);
@@ -206,7 +206,7 @@ sealed class XsdFacetValidator
     private static BoundOrder Order(string valueText, XdmAtomic value, Bound boundValue, AtomicType prim)
     {
         string boundText = boundValue.Lexical;
-        XdmAtomic bound = boundValue.Value();
+        XdmAtomic? bound = boundValue.Value;
         if (bound == null)
             return new BoundOrder(0, false, false);
         if (prim.IsDateTimeFamily)
@@ -273,14 +273,14 @@ sealed class XsdFacetValidator
         }
         if (!loSet || !hiSet)
             return;
-        XdmAtomic lo = XsdValueCompare.CastOrNull(XsdWhiteSpace.CollapseText(loText), prim);
-        XdmAtomic hi = XsdValueCompare.CastOrNull(XsdWhiteSpace.CollapseText(hiText), prim);
+        XdmAtomic? lo = XsdValueCompare.CastOrNull(XsdWhiteSpace.CollapseText(loText), prim);
+        XdmAtomic? hi = XsdValueCompare.CastOrNull(XsdWhiteSpace.CollapseText(hiText), prim);
         if (lo == null || hi == null)
             return;
-        int? c = XsdValueCompare.Compare(lo, hi);
-        if (c == null)
+        int? cmp = XsdValueCompare.Compare(lo, hi);
+        if (cmp == null)
             return;
-        int c = c.Value;
+        var c = cmp.Value;
         // minExclusive may equal maxExclusive (Datatypes 4.3.8.4)
         if (c > 0 || (c == 0 && loExcl != hiExcl))
             throw XsdCompiler.Invalid("", "lower bound " +
@@ -305,8 +305,8 @@ sealed class XsdFacetValidator
             prim.IsBinary ||
             prim == AtomicType.Boolean)
         {
-            XdmAtomic a = XsdValueCompare.CastOrNull(value, prim);
-            XdmAtomic b = XsdValueCompare.CastOrNull(@enum, prim);
+            XdmAtomic? a = XsdValueCompare.CastOrNull(value, prim);
+            XdmAtomic? b = XsdValueCompare.CastOrNull(@enum, prim);
             if (a != null && b != null && XsdValueCompare.IsEqual(a, b))
                 return true;
         }
@@ -353,38 +353,38 @@ sealed class XsdFacetValidator
     /// that cannot be cast or ordered otherwise passes. A no-op if no bound is
     /// set.
     /// </summary>
-    private static void CheckBounds(XsdFacetSet facets, BoundValues? cachedBounds, string value, AtomicType prim)
+    private static void CheckBounds(XsdFacetSet facets, BoundValues? cachedBounds, string valueText, AtomicType prim)
     {
         if (!(facets.hasMinIncl || facets.hasMaxIncl || facets.hasMinExcl || facets.hasMaxExcl))
             return;
         // Fast path: the bounds cast at the end of compilation; a type without a
         // validation cache casts them here
-        BoundValues bounds = cachedBounds != null ? cachedBounds : BoundValues.Of(facets, prim);
-        XdmAtomic value = XsdValueCompare.CastOrNull(valueText, prim);
+        BoundValues? bounds = cachedBounds != null ? cachedBounds : BoundValues.Of(facets, prim);
+        XdmAtomic? value = XsdValueCompare.CastOrNull(valueText, prim);
         if (value == null)
             throw XsdCompiler.Invalid("cvc-datatype-valid", XsdLexHelper.Quote(valueText) + " is not a valid " + prim.QualifiedName);
         if (facets.hasMinIncl)
         {
-            BoundOrder order = Order(valueText, value, bounds.MinIncl, prim);
-            if (order.Incomparable || (order.Ok() && order.C() < 0))
+            BoundOrder order = Order(valueText, value, bounds!.MinIncl!, prim);
+            if (order.Incomparable || (order.Ok && order.C < 0))
                 throw XsdCompiler.Invalid("cvc-minInclusive-valid", XsdLexHelper.Quote(valueText) + " < minInclusive " + facets.minIncl);
         }
         if (facets.hasMaxIncl)
         {
-            BoundOrder order = Order(valueText, value, bounds.MaxIncl, prim);
-            if (order.Incomparable || (order.Ok() && order.C() > 0))
+            BoundOrder order = Order(valueText, value, bounds!.MaxIncl!, prim);
+            if (order.Incomparable || (order.Ok && order.C > 0))
                 throw XsdCompiler.Invalid("cvc-maxInclusive-valid", XsdLexHelper.Quote(valueText) + " > maxInclusive " + facets.maxIncl);
         }
         if (facets.hasMinExcl)
         {
-            BoundOrder order = Order(valueText, value, bounds.MinExcl, prim);
-            if (order.Incomparable || (order.Ok() && order.C() <= 0))
+            BoundOrder order = Order(valueText, value, bounds!.MinExcl!, prim);
+            if (order.Incomparable || (order.Ok && order.C <= 0))
                 throw XsdCompiler.Invalid("cvc-minExclusive-valid", XsdLexHelper.Quote(valueText) + " <= minExclusive " + facets.minExcl);
         }
         if (facets.hasMaxExcl)
         {
-            BoundOrder order = Order(valueText, value, bounds.MaxExcl, prim);
-            if (order.Incomparable || (order.Ok() && order.C() >= 0))
+            BoundOrder order = Order(valueText, value, bounds!.MaxExcl!, prim);
+            if (order.Incomparable || (order.Ok && order.C >= 0))
                 throw XsdCompiler.Invalid("cvc-maxExclusive-valid", XsdLexHelper.Quote(valueText) + " >= maxExclusive " + facets.maxExcl);
         }
     }
@@ -420,7 +420,7 @@ sealed class XsdFacetValidator
         bool hasBound = f.hasMinIncl || f.hasMaxIncl || f.hasMinExcl || f.hasMaxExcl;
         bool hasDigits = f.hasTotalDigits || f.hasFractionDigits;
 
-        if (!f.explicitTZ.IsEmpty)
+        if (f.explicitTZ.Length != 0)
         {
             // 4.3.14: value vocabulary and applicability (only the date/time
             // primitives, atomic variety)
@@ -438,12 +438,12 @@ sealed class XsdFacetValidator
         }
         switch (type.variety)
         {
-            case List:
+            case XsdVariety.List:
                 if (hasBound || hasDigits)
                     throw XsdCompiler.Invalid("", "bound/digit facets are not applicable to a list type");
                 break;
-            case Union:
-                if (hasLen || hasBound || hasDigits || !f.whiteSpace.IsEmpty)
+            case XsdVariety.Union:
+                if (hasLen || hasBound || hasDigits || f.whiteSpace.Length != 0)
                     throw XsdCompiler.Invalid("", "length/bound/digit/whiteSpace facets are not applicable to a union type");
                 break;
             default:
@@ -482,7 +482,7 @@ sealed class XsdFacetValidator
                         {
                             XsdSimpleTypeValidator.CheckPrimitiveLexical(prim, XsdWhiteSpace.Apply(ws, @enum), version);
                         }
-                        catch (XsdInvalidException ex)
+                        catch (XsdInvalidException)
                         {
                             throw XsdCompiler.Invalid("", "invalid enumeration value " +
                                 XsdLexHelper.Quote(@enum) +
@@ -528,7 +528,7 @@ sealed class XsdFacetValidator
         {
             XsdSimpleTypeValidator.CheckPrimitiveLexical(prim, XsdWhiteSpace.CollapseText(bound), version);
         }
-        catch (XsdInvalidException ex)
+        catch (XsdInvalidException)
         {
             throw XsdCompiler.Invalid("", "invalid facet value " + XsdLexHelper.Quote(bound) + " for " + prim.QualifiedName);
         }
@@ -549,7 +549,7 @@ sealed class XsdFacetValidator
         CheckPatternEnumIn(facets, value, prim, at);
         CheckLength(facets, value, prim);
         CheckBounds(facets, bounds, value, prim);
-        if (!facets.explicitTZ.IsEmpty && IsDateTimePrim(prim))
+        if (facets.explicitTZ.Length != 0 && IsDateTimePrim(prim))
         {
             bool has = LexicalHasTZ(value);
             switch (facets.explicitTZ)
@@ -614,7 +614,7 @@ sealed class XsdFacetValidator
             bool qNameLike = prim == AtomicType.QName || prim == AtomicType.Notation;
             for (int i = 0; i < facets.enumeration.Count; i++)
             {
-                if (ValueEqual(value, facets.enumeration.Get(i), prim))
+                if (ValueEqual(value, facets.enumeration[i], prim))
                 {
                     ok = true;
                     break;
@@ -626,8 +626,8 @@ sealed class XsdFacetValidator
                 if (qNameLike &&
                     at != null &&
                     i < facets.enumQName.Count &&
-                    !facets.enumQName.Get(i).IsEmpty &&
-                    XsdNodes.ResolveQName(at, value).ToString().Equals(facets.enumQName.Get(i)))
+                    facets.enumQName[i].Length != 0 &&
+                    XsdNodes.ResolveQName(at, value).ToString().Equals(facets.enumQName[i]))
                 {
                     ok = true;
                     break;

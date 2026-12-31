@@ -18,15 +18,15 @@ sealed class XsdComplexType : IXsdType
     internal XsdContentKind kind = XsdContentKind.Empty;
     internal List<XsdDocumentation> docs = new();
     /// <summary>The content type of simple content.</summary>
-    internal XsdSimpleType simpleType;
+    internal XsdSimpleType? simpleType;
     /// <summary>This step's element or mixed content; <code>null</code> means empty.</summary>
-    internal XsdParticle particle;
+    internal XsdParticle? particle;
     internal List<XsdAttributeUse> attrUses = new();
-    internal XsdWildcard attrWildcard;
+    internal XsdWildcard? attrWildcard;
     internal bool @abstract;
 
     /// <summary>The derivation base; <code>null</code> means implicitly xs:anyType.</summary>
-    internal IXsdType baseType;
+    internal IXsdType? baseType;
     /// <summary><code>extension</code>, <code>restriction</code> or empty.</summary>
     internal string derivation = "";
     /// <summary>The derivation methods this type forbids as a base.</summary>
@@ -36,7 +36,7 @@ sealed class XsdComplexType : IXsdType
     /// <summary>XSD 1.1 xs:assert of this step.</summary>
     internal List<XsdAssertion> asserts = new();
     /// <summary>XSD 1.1 {open content} declared at this step.</summary>
-    internal XsdOpenContent openContent;
+    internal XsdOpenContent? openContent;
 
     internal XsdComplexType()
     {}

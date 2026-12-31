@@ -13,7 +13,7 @@ sealed class XsdOpenContent
     internal const string ModeNone = "none";
 
     internal string mode;
-    internal XsdWildcard wildcard;
+    internal XsdWildcard? wildcard;
 
     internal XsdOpenContent(string mode, XsdWildcard? wildcard)
     {

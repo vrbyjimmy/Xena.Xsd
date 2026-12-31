@@ -20,7 +20,7 @@ public sealed class XsdAttributeDeclView
     public XsdName Name => this.decl.name;
 
     /// <summary>Get the documentation of the declaration.</summary>
-    public List<XsdDocumentation> Documentation => this.decl.docs.Clone;
+    public List<XsdDocumentation> Documentation => this.decl.docs.Clone();
 
     /// <summary>Get the type of the declared attribute.</summary>
     public XsdSimpleTypeView? Type => this.view.Simple(this.decl.type);

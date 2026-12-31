@@ -28,7 +28,6 @@ public sealed class XsdPatternMatcher
     public static XsdPatternMatcher Compile(string pattern, XsdVersion version)
     {
         ValueEnforcer.NotNull(pattern, "Pattern");
-        ValueEnforcer.NotNull(version, "Version");
         XsdPattern.ValidateSyntax(pattern, version);
         return new XsdPatternMatcher(XsdPattern.Compile(pattern, version));
     }

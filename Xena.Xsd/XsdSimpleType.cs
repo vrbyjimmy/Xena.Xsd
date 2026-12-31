@@ -15,7 +15,7 @@ sealed class XsdSimpleType : IXsdType
     /// of compilation (go-xslt <code>cacheSimpleTypes</code>), so that a value
     /// does not walk the base chain for it.
     /// </summary>
-    internal sealed record ValidationCache(AtomicType Prim, string WhiteSpace, bool AcceptsEveryString, bool IdLike, bool PrimitiveLexical, XsdFacetValidator. BoundValues? Bounds)
+    internal sealed record ValidationCache(AtomicType Prim, string WhiteSpace, bool AcceptsEveryString, bool IdLike, bool PrimitiveLexical, XsdFacetValidator.BoundValues? Bounds)
     {}
 
     /// <summary>
@@ -36,16 +36,16 @@ sealed class XsdSimpleType : IXsdType
     internal XsdVariety variety = XsdVariety.Atomic;
 
     /// <summary>The resolved built-in primitive at the bottom of the base chain, <code>null</code> if unset.</summary>
-    internal AtomicType prim;
+    internal AtomicType? prim;
     /// <summary>The immediate base simple type, <code>null</code> when the base is a built-in.</summary>
-    internal XsdSimpleType @base;
+    internal XsdSimpleType? @base;
     /// <summary><code>true</code> when the base is a built-in (.m_ePrim is authoritative).</summary>
     internal bool baseBuiltin;
     internal XsdFacetSet facets = new XsdFacetSet();
     internal List<XsdDocumentation> docs = new();
 
     /// <summary>The item type of a list.</summary>
-    internal XsdSimpleType item;
+    internal XsdSimpleType? item;
     /// <summary>The member types of a union.</summary>
     internal List<XsdSimpleType> members = new();
 
@@ -67,7 +67,7 @@ sealed class XsdSimpleType : IXsdType
     /// built-in named by <code>xsi:type</code>) and for the .ABSENT and
     /// .ERROR sentinels, which take the general path.
     /// </summary>
-    internal ValidationCache validationCache;
+    internal ValidationCache? validationCache;
 
     internal XsdSimpleType()
     {}
@@ -145,10 +145,10 @@ sealed class XsdSimpleType : IXsdType
     {
         get
         {
-            XsdSimpleType s = this;
+            XsdSimpleType? s = this;
             for (int n = 0; s != null && s.variety == XsdVariety.Union && n < 64; n++)
             {
-                if (s.facets.Any() || s.assertions.IsNotEmpty)
+                if (s.facets.Any() || s.assertions.Count != 0)
                     return true;
                 s = s.@base;
             }
@@ -163,9 +163,9 @@ sealed class XsdSimpleType : IXsdType
         for (int n = 0; s != null && n < 64; n++)
         {
             if (s.baseBuiltin)
-                return s.prim != null ? s.prim : AtomicType.AnyAtomicType;
+                return s.prim ?? AtomicType.AnyAtomicType;
             if (s.@base == null)
-                return s.prim != null ? s.prim : AtomicType.AnyAtomicType;
+                return s.prim ?? AtomicType.AnyAtomicType;
             s = s.@base;
         }
         return AtomicType.AnyAtomicType;
@@ -178,7 +178,7 @@ sealed class XsdSimpleType : IXsdType
         XsdSimpleType s = this;
         for (int n = 0; s != null && n < 64; n++)
         {
-            if (!s.facets.whiteSpace.IsEmpty)
+            if (s.facets.whiteSpace.Length != 0)
                 best = XsdWhiteSpace.Stronger(best, s.facets.whiteSpace);
             if (s.baseBuiltin || s.@base == null)
                 break;
@@ -194,7 +194,7 @@ sealed class XsdSimpleType : IXsdType
         XsdSimpleType s = this;
         for (int n = 0; n <= XsdSimpleTypeValidator.MaxChain; n++)
         {
-            XsdSimpleType @base = s.@base;
+            XsdSimpleType? @base = s.@base;
             if (@base == null)
                 return true;
             if (@base == Absent || @base == Error || @base.variety != XsdVariety.Atomic)
@@ -225,7 +225,7 @@ sealed class XsdSimpleType : IXsdType
     {
         get
         {
-            ValidationCache cache = this.validationCache;
+            ValidationCache? cache = this.validationCache;
             // Fast path: the primitive was resolved at the end of compilation
             return cache != null ? cache.Prim : ResolvePrim();
         }
@@ -236,7 +236,7 @@ sealed class XsdSimpleType : IXsdType
     {
         get
         {
-            ValidationCache cache = this.validationCache;
+            ValidationCache? cache = this.validationCache;
             // Fast path: the whiteSpace was computed at the end of compilation
             return cache != null ? cache.WhiteSpace : EffectiveWhiteSpace();
         }

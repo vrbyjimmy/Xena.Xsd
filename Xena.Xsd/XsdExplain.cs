@@ -57,8 +57,8 @@ sealed class XsdExplain
     /// <summary>An edge label: an element declaration or a wildcard with the context it stands in.</summary>
     internal sealed class Label
     {
-        internal readonly XsdElementDecl decl;
-        internal readonly XsdWildcard wildcard;
+        internal readonly XsdElementDecl? decl;
+        internal readonly XsdWildcard? wildcard;
         internal readonly XsdParticle part;
         internal readonly List<AncEntry> anc;
 
@@ -93,10 +93,7 @@ sealed class XsdExplain
             return this.data[i];
         }
 
-        internal int Size()
-        {
-            return this.size;
-        }
+        internal int Count => this.size;
     }
 
     /// <summary>The position automaton: states, epsilon edges, labelled edges and both reversed.</summary>
@@ -110,10 +107,7 @@ sealed class XsdExplain
         internal int start;
         internal int accept;
 
-        internal int Size()
-        {
-            return this.eps.Count;
-        }
+        internal int Count => this.eps.Count;
 
         /// <summary>
         /// The epsilon closure of a state set: the states plus every state reachable
@@ -132,7 +126,7 @@ sealed class XsdExplain
             }
             while (sp > 0)
             {
-                IntList eps = this.eps.Get(stack[--sp]);
+                IntList eps = this.eps[stack[--sp]];
                 for (int i = 0; i < eps.Count; i++)
                 {
                     int e = eps.Get(i);
@@ -195,8 +189,8 @@ sealed class XsdExplain
         {
             if (this.fail)
                 return;
-            this.nfa.eps.Get(from).Add(to);
-            this.nfa.revEps.Get(to).Add(from);
+            this.nfa.eps[from].Add(to);
+            this.nfa.revEps[to].Add(from);
         }
 
         /// <summary>Add a labelled edge and its reverse; ignored once the build has failed.</summary>
@@ -204,8 +198,8 @@ sealed class XsdExplain
         {
             if (this.fail)
                 return;
-            this.nfa.@out.Get(from).Add(new Edge(to, label));
-            this.nfa.revOut.Get(to).Add(from);
+            this.nfa.@out[from].Add(new Edge(to, label));
+            this.nfa.revOut[to].Add(from);
         }
 
 
@@ -268,7 +262,7 @@ sealed class XsdExplain
         /// </summary>
         internal void AllGroup(XsdModelGroup mg, int @in, int @out)
         {
-            List<XsdParticle> members = XsdContentMatcher.AllMembers(mg);
+            List<XsdParticle>? members = XsdContentMatcher.AllMembers(mg);
             if (members == null)
             {
                 this.fail = true;
@@ -280,7 +274,7 @@ sealed class XsdExplain
             int vectors = 1;
             for (int i = 0; i < membersCount; i++)
             {
-                XsdParticle sub = members.Get(i);
+                XsdParticle sub = members[i];
                 if (!(sub.term is XsdElementDecl) && !(sub.term is XsdWildcard))
                 {
                     this.fail = true;
@@ -306,7 +300,7 @@ sealed class XsdExplain
                 bool done = true;
                 for (int i = 0; i < membersCount; i++)
                 {
-                    XsdParticle sub = members.Get(i);
+                    XsdParticle sub = members[i];
                     int count = (v / radix[i]) % (cap[i] + 1);
                     Label label = sub.term is XsdElementDecl decl ? new Label(decl, null, sub, this.anc)
                                                                                                                                                                         : new Label(null, (XsdWildcard)sub.term, sub, this.anc);
@@ -347,7 +341,7 @@ sealed class XsdExplain
                         List<AncEntry> saved = this.anc;
                         List<AncEntry> @new = new(saved.Count + 1);
                         @new.Add(new AncEntry(mg, particle));
-                        @new.AddAll(saved);
+                        @new.AddRange(saved);
                         this.anc = @new;
                         this.depth++;
                         if (mg.compositor == XsdCompositor.All)
@@ -460,10 +454,10 @@ sealed class XsdExplain
         BitSet byElement = new BitSet();
         BitSet byWildcard = new BitSet();
         for (int q = cur.NextSetBit(0); q >= 0; q = cur.NextSetBit(q + 1))
-            foreach (var edge in nfa.@out.Get(q))
+            foreach (var edge in nfa.@out[q])
                 if (LabelMatches(schema, edge.Label, name))
                 {
-                    if (edge.Label .decl != null)
+                    if (edge.Label.decl != null)
                         byElement.Set(edge.To);
                     else
                         byWildcard.Set(edge.To);
@@ -475,8 +469,8 @@ sealed class XsdExplain
             return next;
         if (takers != null)
             for (int q = cur.NextSetBit(0); q >= 0; q = cur.NextSetBit(q + 1))
-                foreach (var edge in nfa.@out.Get(q))
-                    if ((edge.Label .decl != null) == element && LabelMatches(schema, edge.Label, name))
+                foreach (var edge in nfa.@out[q])
+                    if ((edge.Label.decl != null) == element && LabelMatches(schema, edge.Label, name))
                         takers.Add(edge.Label);
         return nfa.Closure(next);
     }
@@ -511,7 +505,7 @@ sealed class XsdExplain
     {
         if (label.decl != null)
             return schema.MatchesElementName(label.decl, name);
-        return label.wildcard.Matches(name);
+        return label.wildcard!.Matches(name);
     }
 
     /// <summary>The new (closed) state set after a child, and the labels the child was matched by.</summary>
@@ -524,7 +518,7 @@ sealed class XsdExplain
         BitSet next = new BitSet();
         List<Label> labels = new();
         for (int q = cur.NextSetBit(0); q >= 0; q = cur.NextSetBit(q + 1))
-            foreach (var edge in nfa.@out.Get(q))
+            foreach (var edge in nfa.@out[q])
                 if (LabelMatches(schema, edge.Label, name))
                 {
                     next.Set(edge.To);
@@ -545,7 +539,7 @@ sealed class XsdExplain
         IntList cur = new IntList();
         IntList next = new IntList();
         for (int q = 0; q < dist.Length; q++)
-            if (goal.Test(q))
+            if (goal(q))
             {
                 dist[q] = 0;
                 cur.Add(q);
@@ -557,7 +551,7 @@ sealed class XsdExplain
                 int q = cur.Get(i);
                 if (dist[q] != d)
                     continue;
-                IntList revEps = nfa.revEps.Get(q);
+                IntList revEps = nfa.revEps[q];
                 for (int j = 0; j < revEps.Count; j++)
                 {
                     int f = revEps.Get(j);
@@ -567,7 +561,7 @@ sealed class XsdExplain
                         cur.Add(f);
                     }
                 }
-                IntList revOut = nfa.revOut.Get(q);
+                IntList revOut = nfa.revOut[q];
                 for (int j = 0; j < revOut.Count; j++)
                 {
                     int f = revOut.Get(j);
@@ -610,7 +604,7 @@ sealed class XsdExplain
             {
                 if (dist[q] != d)
                     continue;
-                foreach (var edge in nfa.@out.Get(q))
+                foreach (var edge in nfa.@out[q])
                     if (dist[edge.To] == d - 1)
                     {
                         alts.Add(edge.Label);
@@ -627,13 +621,13 @@ sealed class XsdExplain
     private sealed class CardDefect
     {
         internal readonly string kind;
-        internal readonly IXdmNode kid;
+        internal readonly IXdmNode? kid;
         /// <summary>missing: the alternatives; order: what was expected</summary>
-        internal readonly List<Label> alts;
+        internal readonly List<Label>? alts;
         /// <summary>too-many: the label the earlier occurrences used</summary>
-        internal readonly Label prev;
+        internal readonly Label? prev;
         /// <summary>too-many: the group that occurs more often than allowed</summary>
-        internal readonly AncEntry group;
+        internal readonly AncEntry? group;
 
         internal CardDefect(string kind, IXdmNode? kid, List<Label>? alts, Label? prev, AncEntry? group)
         {
@@ -651,9 +645,9 @@ sealed class XsdExplain
         List<Label> ret = new();
         HashSet<XsdElementDecl> seen = new();
         for (int q = cur.NextSetBit(0); q >= 0; q = cur.NextSetBit(q + 1))
-            foreach (var edge in nfa.@out.Get(q))
+            foreach (var edge in nfa.@out[q])
             {
-                if (edge.Label .decl != null && !seen.Add(edge.Label .decl))
+                if (edge.Label.decl != null && !seen.Add(edge.Label.decl))
                     continue;
                 ret.Add(edge.Label);
             }
@@ -671,14 +665,14 @@ sealed class XsdExplain
         foreach (var label in last)
             foreach (var anc in label.anc)
             {
-                if (anc.Particle() == root || anc.Particle().max == XsdConstants.Unbounded)
+                if (anc.Particle == root || anc.Particle.max == XsdConstants.Unbounded)
                     continue;
-                Nfa nfa = BuildNfa(new XsdParticle(1, 1, anc.Group()));
+                Nfa? nfa = BuildNfa(new XsdParticle(1, 1, anc.Group));
                 if (nfa == null)
                     continue;
                 BitSet start = new BitSet();
                 start.Set(nfa.start);
-                if (!Step(schema, nfa, nfa.Closure(start), name).Next().IsEmpty)
+                if (!Step(schema, nfa, nfa.Closure(start), name).Next.IsEmpty)
                     return anc;
             }
         return null;
@@ -689,15 +683,15 @@ sealed class XsdExplain
     {
         if (particle == null || kids.Count > MaxKids)
             return null;
-        Nfa nfa = BuildNfa(particle);
+        Nfa? nfa = BuildNfa(particle);
         if (nfa == null)
             return null;
         List<CardDefect> defects = new();
         HashSet<XsdElementDecl> declared = new();
         foreach (var edges in nfa.@out)
             foreach (var edge in edges)
-                if (edge.Label .decl != null)
-                    declared.Add(edge.Label .decl);
+                if (edge.Label.decl != null)
+                    declared.Add(edge.Label.decl);
         BitSet start = new BitSet();
         start.Set(nfa.start);
         BitSet cur = nfa.Closure(start);
@@ -709,28 +703,28 @@ sealed class XsdExplain
         {
             if (defects.Count >= NfaMaxErrors)
                 return defects;
-            IXdmNode kid = kids.Get(i);
+            IXdmNode kid = kids[i];
             XsdName name = XsdInstanceValidator.NameOf(kid);
             StepResult step = Step(schema, nfa, cur, name);
-            if (!step.Next().IsEmpty)
+            if (!step.Next.IsEmpty)
             {
-                cur = step.Next();
-                consumed.AddAll(step.Labels());
-                lastLabels = step.Labels();
+                cur = step.Next;
+                consumed.AddRange(step.Labels);
+                lastLabels = step.Labels;
                 continue;
             }
             // a misplaced element reported earlier turns up where it belongs
-            XsdElementDecl movedDecl = null;
-            foreach (var entry in moved.EntrySet())
-                if (entry.Value .Value > 0 && schema.MatchesElementName(entry.Key, name))
+            XsdElementDecl? movedDecl = null;
+            foreach (var entry in moved)
+                if (entry.Value  > 0 && schema.MatchesElementName(entry.Key, name))
                     movedDecl = entry.Key;
             if (movedDecl != null)
             {
-                moved.Put(movedDecl, (moved.Get(movedDecl).Value - 1));
+                moved[movedDecl] = (moved.GetValueOrDefault(movedDecl) - 1);
                 continue;
             }
             int[] dist = DistToGoal(nfa, q => {
-                foreach (var edge in nfa.@out.Get(q))
+                foreach (var edge in nfa.@out[q])
                     if (LabelMatches(schema, edge.Label, name))
                         return true;
                 return false;
@@ -743,47 +737,47 @@ sealed class XsdExplain
             {
                 Insertions ins = InsertionsImpl(nfa, cur, dist);
                 bool later = false;
-                if (!ins.Steps().IsEmpty)
-                    foreach (var alt in ins.Steps().Get(0))
+                if (ins.Steps.Count != 0)
+                    foreach (var alt in ins.Steps[0])
                         for (int k = i + 1; k < kids.Count; k++)
-                            if (LabelMatches(schema, alt, XsdInstanceValidator.NameOf(kids.Get(k))))
+                            if (LabelMatches(schema, alt, XsdInstanceValidator.NameOf(kids[k])))
                                 later = true;
                 if (later)
                 {
                     // the element that should come first is there, just later: this
                     // child is out of order rather than the other missing
-                    defects.Add(new CardDefect(KindOrder, kid, ins.Steps().Get(0), null, null));
-                    foreach (var alt in ins.Steps().Get(0))
+                    defects.Add(new CardDefect(KindOrder, kid, ins.Steps[0], null, null));
+                    foreach (var alt in ins.Steps[0])
                         if (alt.decl != null)
                         {
-                            int? count = moved.Get(alt.decl);
-                            moved.Put(alt.decl, (count == null ? 1 : count.Value + 1));
+                            int? count = moved.GetValueOrDefault(alt.decl);
+                            moved[alt.decl] = (count == null ? 1 : count.Value + 1);
                         }
-                    for (int s = 1; s < ins.Steps().Count; s++)
-                        defects.Add(new CardDefect(KindMissing, null, ins.Steps().Get(s), null, null));
+                    for (int s = 1; s < ins.Steps.Count; s++)
+                        defects.Add(new CardDefect(KindMissing, null, ins.Steps[s], null, null));
                 }
                 else
-                    foreach (var alts in ins.Steps())
+                    foreach (var alts in ins.Steps)
                         defects.Add(new CardDefect(KindMissing, null, alts, null, null));
                 StepResult after = Step(schema, nfa, ins.Reached, name);
-                cur = after.Next();
-                consumed.AddAll(after.Labels());
-                lastLabels = after.Labels();
+                cur = after.Next;
+                consumed.AddRange(after.Labels);
+                lastLabels = after.Labels;
                 continue;
             }
             // nothing can be inserted to make the child acceptable: it is surplus
-            Label prev = null;
+            Label? prev = null;
             for (int j = consumed.Count - 1; j >= 0; j--)
-                if (LabelMatches(schema, consumed.Get(j), name))
+                if (LabelMatches(schema, consumed[j], name))
                 {
-                    prev = consumed.Get(j);
+                    prev = consumed[j];
                     break;
                 }
-            AncEntry group = null;
+            AncEntry? group = null;
             // The element's own wording wins; otherwise a group that has used up its
             // occurrences (below the content model itself) is the better culprit.
-            if (prev == null || CardMessages(KindTooMany, new(prev)).IsEmpty)
-                group = ExhaustedGroup(schema, particle, lastLabels, name);
+            if (prev == null || CardMessages(KindTooMany, [prev]).Count == 0)
+                group = ExhaustedGroup(schema, particle, lastLabels, name)!;
             if (prev != null && group == null)
                 defects.Add(new CardDefect(KindTooMany, kid, null, prev, null));
             else
@@ -808,7 +802,7 @@ sealed class XsdExplain
         {
             int accept = nfa.accept;
             int[] dist = DistToGoal(nfa, q => q == accept);
-            foreach (var alts in InsertionsImpl(nfa, cur, dist).Steps())
+            foreach (var alts in InsertionsImpl(nfa, cur, dist).Steps)
                 defects.Add(new CardDefect(KindMissing, null, alts, null, null));
         }
         return defects;
@@ -821,16 +815,16 @@ sealed class XsdExplain
     /// </summary>
     private static string DisplayName(IXdmNode element, XsdName name)
     {
-        if (name.Space .IsEmpty)
+        if (name.Space.Length == 0)
             return name.Local;
-        Dictionary<string, string> ns = element.InScopeNamespaces;
-        if (name.Space .Equals(ns.Get("")))
+        var ns = element.GetInScopeNamespaces();
+        if (name.Space.Equals(ns.GetValueOrDefault("")))
             return name.Local;
-        string best = null;
-        foreach (var entry in ns.EntrySet())
-            if (!entry.Key .IsEmpty &&
-                entry.Value .Equals(name.Space) &&
-                (best == null || entry.Key .CompareTo(best) < 0))
+        string? best = null;
+        foreach (var entry in ns)
+            if (entry.Key.Length != 0 &&
+                entry.Value.Equals(name.Space) &&
+                (best == null || string.CompareOrdinal(entry.Key, best) < 0))
                 best = entry.Key;
         if (best != null)
             return best + ":" + name.Local;
@@ -879,26 +873,26 @@ sealed class XsdExplain
     /// </summary>
     private static List<XsdMessage> CardMessages(string kind, List<Label> labels)
     {
-        if (labels.IsEmpty)
+        if (labels.Count == 0)
             return new();
         HashSet<XsdElementDecl> distinct = new();
         foreach (var label in labels)
-            distinct.Add(label.decl);
-        Label first = labels.FirstOrNull;
-        if (distinct.Count == 1 && first.decl != null)
+            distinct.Add(label.decl!);
+        Label? first = labels.FirstOrNull();
+        if (distinct.Count == 1 && first!.decl != null)
         {
             List<XsdMessage> msgs = Filter(first.decl.msgs, kind);
-            if (msgs.IsNotEmpty)
+            if (msgs.Count != 0)
                 return msgs;
         }
-        foreach (var anc in first.anc)
+        foreach (var anc in first!.anc)
         {
             bool inAll = true;
             for (int i = 1; i < labels.Count && inAll; i++)
             {
                 bool found = false;
-                foreach (var other in labels.Get(i).anc)
-                    if (other.Group() == anc.Group())
+                foreach (var other in labels[i].anc)
+                    if (other.Group == anc.Group)
                     {
                         found = true;
                         break;
@@ -907,8 +901,8 @@ sealed class XsdExplain
             }
             if (inAll)
             {
-                List<XsdMessage> msgs = Filter(anc.Group().msgs, kind);
-                if (msgs.IsNotEmpty)
+                List<XsdMessage> msgs = Filter(anc.Group.msgs, kind);
+                if (msgs.Count != 0)
                     return msgs;
             }
         }
@@ -920,7 +914,7 @@ sealed class XsdExplain
     {
         List<XsdMessage> ret = new();
         foreach (var msg in msgs)
-            if (msg.On .IsEmpty || msg.On .Equals(kind))
+            if (msg.On.Length == 0 || msg.On.Equals(kind))
                 ret.Add(msg);
         return ret;
     }
@@ -928,7 +922,7 @@ sealed class XsdExplain
 
     private static string Clark(XsdName name)
     {
-        if (name.Space .IsEmpty)
+        if (name.Space.Length == 0)
             return name.Local;
         return "{" + name.Space + "}" + name.Local;
     }
@@ -946,19 +940,19 @@ sealed class XsdExplain
         seen.Add(group);
         groups.Add(group);
         indexes.Add((0));
-        while (groups.IsNotEmpty)
+        while (groups.Count != 0)
         {
             int top = groups.Count - 1;
-            XsdModelGroup cur = groups.Get(top);
-            int index = indexes.Get(top).Value;
+            XsdModelGroup cur = groups[top];
+            int index = indexes[top];
             if (index >= cur.particles.Count)
             {
-                groups.Remove(top);
+                groups.RemoveAt(top);
                 indexes.Remove(top);
                 continue;
             }
             indexes.Set(top, (index + 1));
-            IXsdTerm term = cur.particles.Get(index).term;
+            IXsdTerm term = cur.particles[index].term;
             if (term is XsdElementDecl decl)
                 ret.Add(DisplayName(element, decl.name));
             else
@@ -985,8 +979,8 @@ sealed class XsdExplain
     internal static List<XsdErrorCollector.Entry> CardinalityErrors(XsdSchema schema, IXdmNode element, XsdParticle? particle, List<IXdmNode> kids)
     {
         List<XsdErrorCollector.Entry> ret = new();
-        List<CardDefect> defects = ExplainContent(schema, particle, kids);
-        if (defects == null || defects.IsEmpty)
+        List<CardDefect>? defects = ExplainContent(schema, particle, kids);
+        if (defects == null || defects.Count == 0)
             return ret;
         string parent = DisplayName(element, XsdInstanceValidator.NameOf(element));
         string code = "cvc-complex-type.2.4";
@@ -998,26 +992,26 @@ sealed class XsdExplain
             string particleText = "";
             string message = "";
             List<XsdMessage> msgs = new();
-            IXdmNode kid = defect.kid;
+            IXdmNode? kid = defect.kid;
             switch (defect.kind)
             {
                 case KindMissing:
                     line = element.Line;
                     col = element.Column;
                     path = XsdInstanceValidator.ElementPath(element);
-                    message = "element " + JoinAlts(element, defect.alts, 6) + " is missing in " + parent;
-                    if (defect.alts.IsNotEmpty && defect.alts.FirstOrNull .decl != null)
-                        particleText = Clark(defect.alts.FirstOrNull .decl.name);
+                    message = "element " + JoinAlts(element, defect.alts!, 6) + " is missing in " + parent;
+                    if (defect.alts!.Count != 0 && defect.alts.FirstOrNull()!.decl != null)
+                        particleText = Clark(defect.alts.FirstOrNull()!.decl!.name);
                     msgs = CardMessages(KindMissing, defect.alts);
                     break;
                 case KindTooMany:
-                    line = kid.Line;
+                    line = kid!.Line;
                     col = kid.Column;
                     path = XsdInstanceValidator.ElementPath(kid);
                     particleText = Clark(XsdInstanceValidator.NameOf(kid));
                     if (defect.group != null)
                     {
-                        List<string> names = GroupElementNames(element, defect.group.Group());
+                        List<string> names = GroupElementNames(element, defect.group.Group);
                         if (names.Count > 6)
                         {
                             names = new(names.SubList(0, 6));
@@ -1026,17 +1020,17 @@ sealed class XsdExplain
                         message = "element " +
                             DisplayName(element, XsdInstanceValidator.NameOf(kid)) +
                             ": the " +
-                            GroupKindWord(defect.group.Group()) +
+                            GroupKindWord(defect.group.Group) +
                             " of " +
                             string.Join(", ", names) +
                             " occurs more often than allowed (maximum " +
-                            defect.group.Particle().max +
+                            defect.group.Particle.max +
                             ") in " +
                             parent;
-                        msgs = Filter(defect.group.Group().msgs, KindTooMany);
+                        msgs = Filter(defect.group.Group.msgs, KindTooMany);
                         break;
                     }
-                    string limit = defect.prev.part != null &&
+                    string limit = defect.prev!.part != null &&
                         defect.prev.part.max != XsdConstants.Unbounded ? " (maximum " +
                         defect.prev.part.max +
                         ")" : "";
@@ -1046,17 +1040,17 @@ sealed class XsdExplain
                         limit +
                         " in " +
                         parent;
-                    msgs = CardMessages(KindTooMany, new(defect.prev));
+                    msgs = CardMessages(KindTooMany, [defect.prev]);
                     break;
                 case KindUnexpected:
-                    line = kid.Line;
+                    line = kid!.Line;
                     col = kid.Column;
                     path = XsdInstanceValidator.ElementPath(kid);
                     particleText = Clark(XsdInstanceValidator.NameOf(kid));
                     message = "element " + DisplayName(element, XsdInstanceValidator.NameOf(kid)) + " is not allowed in " + parent;
                     break;
                 default:
-                    line = kid.Line;
+                    line = kid!.Line;
                     col = kid.Column;
                     path = XsdInstanceValidator.ElementPath(kid);
                     particleText = Clark(XsdInstanceValidator.NameOf(kid));
@@ -1064,7 +1058,7 @@ sealed class XsdExplain
                         DisplayName(element, XsdInstanceValidator.NameOf(kid)) +
                         " is not allowed at this position in " +
                         parent;
-                    if (defect.alts != null && defect.alts.IsNotEmpty)
+                    if (defect.alts != null && defect.alts.Count != 0)
                         message += ", expected " + JoinAlts(element, defect.alts, 6);
                     break;
             }

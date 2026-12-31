@@ -31,7 +31,7 @@ sealed class XsdOverride
 
     private static string CollapsedName(IXdmNode node)
     {
-        string name = XsdNodes.Attr(node, "name");
+        string? name = XsdNodes.Attr(node, "name");
         return name == null ? "" : XsdWhiteSpace.CollapseText(name);
     }
 
@@ -47,26 +47,26 @@ sealed class XsdOverride
         IXdmNode ret;
         switch (src.Kind)
         {
-            case Element:
+            case XdmNodeKind.Element:
             {
-                ret = IXdmNode.CreateElement(src.Name);
-                foreach (var entry in src.DeclaredNamespaces .EntrySet())
+                ret = IXdmNode.CreateElement(src.Name!);
+                foreach (var entry in src.DeclaredNamespaces)
                     ret.DeclareNamespace(entry.Key, entry.Value);
-                foreach (var attr in src.AllAttributes)
+                foreach (var attr in src.GetAllAttributes())
                 {
                     // The copy reports the location of its element
-                    ret.AddAttribute(IXdmNode.CreateAttribute(attr.Name, attr.Value));
+                    ret.AddAttribute(IXdmNode.CreateAttribute(attr.Name!, attr.Value!));
                 }
                 break;
             }
-            case Text:
+            case XdmNodeKind.Text:
                 // The copy is appended to a copied element, whose location it reports
-                return IXdmNode.CreateText(src.Value);
-            case Comment:
-                ret = IXdmNode.CreateComment(src.Value);
+                return IXdmNode.CreateText(src.Value!);
+            case XdmNodeKind.Comment:
+                ret = IXdmNode.CreateComment(src.Value!);
                 break;
-            case ProcessingInstruction:
-                ret = IXdmNode.CreateProcessingInstruction(src.Name .LocalName, src.Value);
+            case XdmNodeKind.ProcessingInstruction:
+                ret = IXdmNode.CreateProcessingInstruction(src.Name!.LocalName, src.Value!);
                 break;
             default:
                 return null;
@@ -82,21 +82,21 @@ sealed class XsdOverride
     /// </summary>
     private static IXdmNode? CloneTree(IXdmNode src)
     {
-        IXdmNode ret = CloneShallow(src);
+        IXdmNode? ret = CloneShallow(src);
         if (ret == null)
             return null;
         Stack<CloneStep> stack = new();
         for (int i = src.ChildCount - 1; i >= 0; --i)
             stack.Push(new CloneStep(src.GetChildAtIndex(i), ret));
-        while (!stack.IsEmpty)
+        while (stack.Count != 0)
         {
             CloneStep step = stack.Pop();
-            IXdmNode copy = CloneShallow(step.Src());
+            IXdmNode? copy = CloneShallow(step.Src);
             if (copy == null)
                 continue;
-            step.DstParent .AppendChild(copy);
-            for (int i = step.Src().ChildCount - 1; i >= 0; --i)
-                stack.Push(new CloneStep(step.Src().GetChildAtIndex(i), copy));
+            step.DstParent.AppendChild(copy);
+            for (int i = step.Src.ChildCount - 1; i >= 0; --i)
+                stack.Push(new CloneStep(step.Src.GetChildAtIndex(i), copy));
         }
         return ret;
     }
@@ -109,13 +109,13 @@ sealed class XsdOverride
     /// </summary>
     private static IXdmNode TransplantClone(IXdmNode src)
     {
-        IXdmNode ret = CloneTree(src);
-        OrderedDictionary<string, string> declared = ret.DeclaredNamespaces;
-        OrderedDictionary<string, string> inScope = src.InScopeNamespaces;
+        IXdmNode? ret = CloneTree(src);
+        IReadOnlyDictionary<string, string> declared = ret!.DeclaredNamespaces;
+        OrderedDictionary<string, string> inScope = src.GetInScopeNamespaces();
         // Pin "no default namespace" against the host's default
         if (!inScope.ContainsKey(""))
-            inScope.Put("", "");
-        foreach (var entry in inScope.EntrySet())
+            inScope[""] = "";
+        foreach (var entry in inScope)
             if (!"xml".Equals(entry.Key) && !declared.ContainsKey(entry.Key))
                 ret.DeclareNamespace(entry.Key, entry.Value);
         return ret;
@@ -147,7 +147,7 @@ sealed class XsdOverride
     {
         IXdmNode ret = IXdmNode.CreateElement(new XdmQName(XsdConstants.NsXs, "override"));
         ret.SetLocation(from.Line, from.Column);
-        string loc = XsdNodes.Attr(from, "schemaLocation");
+        string? loc = XsdNodes.Attr(from, "schemaLocation");
         if (loc != null)
             ret.AddAttribute(IXdmNode.CreateAttribute(new XdmQName("schemaLocation"), loc));
         return ret;
@@ -167,20 +167,20 @@ sealed class XsdOverride
             throw new XsdUnsupportedException("xs:override children are nested deeper than " + XsdCompiler.MaxNesting + " levels");
         switch (node.Kind)
         {
-            case Text:
+            case XdmNodeKind.Text:
             {
-                string value = node.Value .Strip();
-                if (!value.IsEmpty)
+                string value = JavaText.Strip(node.Value!);
+                if (value.Length != 0)
                     sb.Append("t:").Append(value).Append('\u0001');
                 break;
             }
-            case Element:
+            case XdmNodeKind.Element:
             {
                 sb.Append("e:").Append(XsdNodes.NamespaceUri(node)).Append('|').Append(XsdNodes.LocalName(node));
                 List<string> attrs = new();
-                foreach (var attr in node.AllAttributes)
+                foreach (var attr in node.GetAllAttributes())
                     attrs.Add(XsdNodes.NamespaceUri(attr) + "|" + XsdNodes.LocalName(attr) + "=" + attr.Value);
-                attrs.Sort(null);
+                attrs.Sort(StringComparer.Ordinal);
                 foreach (var attrText in attrs)
                     sb.Append('\u0001').Append(attrText);
                 sb.Append('(');
@@ -240,7 +240,7 @@ sealed class XsdOverride
                 SignatureRecursive(sb, child, 0);
                 parts.Add(sb.ToString());
             }
-        parts.Sort(null);
+        parts.Sort(StringComparer.Ordinal);
         return string.Join("\u0002", parts);
     }
 
@@ -251,20 +251,20 @@ sealed class XsdOverride
     internal static IXdmNode Apply(IXdmNode target, IXdmNode @override)
     {
         List<IXdmNode> comps = Components(@override);
-        IXdmNode ret = CloneShallow(target);
+        IXdmNode? ret = CloneShallow(target);
         foreach (var child in XsdNodes.Children(target))
         {
             if (!XsdNodes.IsXSElement(child))
             {
-                IXdmNode copy = CloneTree(child);
+                IXdmNode? copy = CloneTree(child);
                 if (copy != null)
-                    ret.AppendChild(copy);
+                    ret!.AppendChild(copy);
                 continue;
             }
             switch (XsdNodes.LocalName(child))
             {
                 case "import":
-                    ret.AppendChild(CloneTree(child));
+                    ret!.AppendChild(CloneTree(child)!);
                     break;
                 case "include":
                 {
@@ -274,7 +274,7 @@ sealed class XsdOverride
                     foreach (var oc in XsdNodes.Children(@override))
                         if (oc.Kind == XdmNodeKind.Element)
                             @new.AppendChild(TransplantClone(oc));
-                    ret.AppendChild(@new);
+                    ret!.AppendChild(@new);
                     break;
                 }
                 case "override":
@@ -284,8 +284,8 @@ sealed class XsdOverride
                     IXdmNode @new = NewOverride(child);
                     foreach (var sub in XsdNodes.Children(child))
                     {
-                        IXdmNode match = Match(comps, sub);
-                        IXdmNode copy = match != null ? TransplantClone(match) : CloneTree(sub);
+                        IXdmNode? match = Match(comps, sub);
+                        IXdmNode? copy = match != null ? TransplantClone(match) : CloneTree(sub);
                         if (copy != null)
                             @new.AppendChild(copy);
                     }
@@ -293,33 +293,33 @@ sealed class XsdOverride
                     foreach (var comp in comps)
                         if (Match(ownComps, comp) == null)
                             @new.AppendChild(TransplantClone(comp));
-                    ret.AppendChild(@new);
+                    ret!.AppendChild(@new);
                     break;
                 }
                 case "redefine":
                 {
                     // Children replaced in place, nothing appended
-                    IXdmNode @new = CloneShallow(child);
+                    IXdmNode? @new = CloneShallow(child);
                     foreach (var sub in XsdNodes.Children(child))
                     {
-                        IXdmNode match = Match(comps, sub);
-                        IXdmNode copy = match != null ? TransplantClone(match) : CloneTree(sub);
+                        IXdmNode? match = Match(comps, sub);
+                        IXdmNode? copy = match != null ? TransplantClone(match) : CloneTree(sub);
                         if (copy != null)
-                            @new.AppendChild(copy);
+                            @new!.AppendChild(copy);
                     }
-                    ret.AppendChild(@new);
+                    ret!.AppendChild(@new!);
                     break;
                 }
                 default:
                 {
-                    IXdmNode match = Match(comps, child);
-                    ret.AppendChild(match != null ? TransplantClone(match) : CloneTree(child));
+                    IXdmNode? match = Match(comps, child);
+                    ret!.AppendChild(match != null ? TransplantClone(match) : CloneTree(child)!);
                     break;
                 }
             }
         }
         IXdmNode doc = IXdmNode.CreateDocument();
-        doc.AppendChild(ret);
-        return ret;
+        doc.AppendChild(ret!);
+        return ret!;
     }
 }

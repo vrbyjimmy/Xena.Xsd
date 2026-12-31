@@ -12,5 +12,5 @@ sealed class XsdAssertion
     internal string defaultNS = "";
     internal List<XsdMessage> msgs = new();
     /// <summary>The compiled <code>@test</code>.</summary>
-    internal CompiledXPath xPath;
+    internal CompiledXPath? xPath;
 }

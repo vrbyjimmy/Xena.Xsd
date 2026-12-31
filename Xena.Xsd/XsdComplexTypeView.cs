@@ -27,7 +27,7 @@ public sealed class XsdComplexTypeView : IXsdTypeDefinitionView
     {
         get
         {
-            XsdSimpleTypeView st = SimpleContent;
+            XsdSimpleTypeView? st = SimpleContent;
             if (st != null)
                 return st.BuiltinBase;
             return XsdComplexType.AnyTypeName;
@@ -38,7 +38,7 @@ public sealed class XsdComplexTypeView : IXsdTypeDefinitionView
     public bool IsAbstract => this.type.@abstract;
 
     /// <summary>Get the documentation of the type.</summary>
-    public List<XsdDocumentation> Documentation => this.type.docs.Clone;
+    public List<XsdDocumentation> Documentation => this.type.docs.Clone();
 
     /// <summary>Get the base type.</summary>
     public IXsdTypeDefinitionView? Base => this.view.TypeDef(this.type.baseType);
@@ -75,7 +75,7 @@ public sealed class XsdComplexTypeView : IXsdTypeDefinitionView
     {
         get
         {
-            XsdParticle p = this.view.Schema .EffectiveParticle(this.type);
+            XsdParticle? p = this.view.Schema.EffectiveParticle(this.type);
             return p == null ? null : this.view.Particle(p);
         }
     }
@@ -85,12 +85,12 @@ public sealed class XsdComplexTypeView : IXsdTypeDefinitionView
     {
         get
         {
-            XsdParticleView root = ContentModel;
+            XsdParticleView? root = ContentModel;
             if (root == null)
                 return new();
-            if (root.Term() is XsdModelGroupView group && root.MinOccurs == 1 && root.MaxOccurs == 1)
-                return group.Particles .Clone;
-            return new(root);
+            if (root.Term is XsdModelGroupView group && root.MinOccurs == 1 && root.MaxOccurs == 1)
+                return group.Particles.Clone();
+            return [root];
         }
     }
 
@@ -106,17 +106,17 @@ public sealed class XsdComplexTypeView : IXsdTypeDefinitionView
         get
         {
             List<XsdAttributeUseView> ret = new();
-            foreach (var use in this.view.Schema .EffectiveAttrs(this.type).Uses())
+            foreach (var use in this.view.Schema.EffectiveAttrs(this.type).Uses)
             {
                 XsdUse useType = use.prohibited ? XsdUse.Prohibited : use.required ? XsdUse.Required : XsdUse.Optional;
-                string @default = use.hasDefault ? use.@default : null;
-                string @fixed = use.hasFixed ? use.@fixed : null;
+                string? @default = use.hasDefault ? use.@default : null;
+                string? @fixed = use.hasFixed ? use.@fixed : null;
                 if (@default == null && @fixed == null)
                 {
-                    @default = use.decl.hasDefault ? use.decl.@default : null;
-                    @fixed = use.decl.hasFixed ? use.decl.@fixed : null;
+                    @default = use.decl!.hasDefault ? use.decl.@default : null!;
+                    @fixed = use.decl.hasFixed ? use.decl.@fixed : null!;
                 }
-                ret.Add(new XsdAttributeUseView(use.docs.Clone, this.view.Attr(use.decl), use.decl.name, this.view.Simple(use.decl.type), useType, @default, @fixed));
+                ret.Add(new XsdAttributeUseView(use.docs.Clone(), this.view.Attr(use.decl!), use.decl!.name, this.view.Simple(use.decl.type), useType, @default, @fixed));
             }
             return ret;
         }
@@ -127,7 +127,7 @@ public sealed class XsdComplexTypeView : IXsdTypeDefinitionView
     {
         get
         {
-            XsdWildcard wc = this.view.Schema .EffectiveAttrs(this.type).Wildcard();
+            XsdWildcard? wc = this.view.Schema.EffectiveAttrs(this.type).Wildcard;
             return wc == null ? null : XsdSchemaView.Wildcard(wc);
         }
     }

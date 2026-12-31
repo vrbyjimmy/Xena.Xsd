@@ -17,6 +17,6 @@ public sealed record XsdValidationResult(bool Valid, List<XsdError> Errors)
     /// <summary>Create an invalid result.</summary>
     public static XsdValidationResult CreateInvalid(XsdError error)
     {
-        return new XsdValidationResult(false, new(error));
+        return new XsdValidationResult(false, [error]);
     }
 }

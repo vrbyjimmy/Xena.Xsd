@@ -63,11 +63,11 @@ sealed class XsdComponentParser
     private static int[] OccursOf(IXdmNode node)
     {
         int minCount = 1;
-        string minText = XsdNodes.Attr(node, "minOccurs");
+        string? minText = XsdNodes.Attr(node, "minOccurs");
         if (minText != null)
             minCount = XsdLexHelper.AtoiOr(minText);
         int maxCount = 1;
-        string maxText = XsdNodes.Attr(node, "maxOccurs");
+        string? maxText = XsdNodes.Attr(node, "maxOccurs");
         if (maxText != null)
             maxCount = "unbounded".Equals(XsdWhiteSpace.CollapseText(maxText)) ? XsdConstants.Unbounded : XsdLexHelper.AtoiOr(maxText);
         return new int[] { minCount, maxCount };
@@ -107,7 +107,7 @@ sealed class XsdComponentParser
     {
         List<string> ret = new();
         foreach (var ns in list)
-            if (!ns.Equals(drop) && !ns.IsEmpty)
+            if (!ns.Equals(drop) && ns.Length != 0)
                 ret.Add(ns);
         return ret;
     }
@@ -118,7 +118,7 @@ sealed class XsdComponentParser
     /// </summary>
     private static XsdAttributeDecl? BuiltinAttrDecl(XsdName name)
     {
-        AtomicType type = null;
+        AtomicType? type = null;
         if (XsdConstants.NsXml.Equals(name.Space))
             switch (name.Local)
             {
@@ -161,7 +161,7 @@ sealed class XsdComponentParser
                     default:
                         break;
                 }
-        return type == null ? null : new XsdAttributeDecl(name, XsdSimpleType.Builtin(type));
+        return type == null ? null : new XsdAttributeDecl(name, XsdSimpleType.Builtin(type.Value));
     }
 
     /// <summary>
@@ -170,7 +170,7 @@ sealed class XsdComponentParser
     /// </summary>
     private string? LocalTargetNS(IXdmNode node)
     {
-        string value = XsdNodes.Attr(node, "targetNamespace");
+        string? value = XsdNodes.Attr(node, "targetNamespace");
         if (value == null)
             return null;
         if (this.c.IsXsd10)
@@ -180,7 +180,7 @@ sealed class XsdComponentParser
             return v;
         if (XsdNodes.HasAttr(node, "form"))
             throw XsdCompiler.Invalid("src-element", "@targetNamespace and @form are mutually exclusive");
-        for (IXdmNode n = node.Parent; n != null && n.IsElement; n = n.Parent)
+        for (IXdmNode? n = node.Parent; n != null && n.IsElement; n = n.Parent)
         {
             if (!XsdNodes.IsXSElement(n))
                 continue;
@@ -189,7 +189,7 @@ sealed class XsdComponentParser
                 case "restriction":
                 {
                     // A restriction of xs:anyType is no restriction context at all
-                    string @base = XsdNodes.Attr(n, "base");
+                    string? @base = XsdNodes.Attr(n, "base");
                     if (@base != null && XsdComplexType.AnyTypeName.Equals(XsdNodes.ResolveQName(n, @base)))
                         throw XsdCompiler.Invalid("src-element", "a targetNamespace-divergent local declaration requires a restriction of a real base type");
                     return v;
@@ -211,17 +211,17 @@ sealed class XsdComponentParser
     /// </summary>
     private XsdOpenContent ParseOpenContent(IXdmNode node)
     {
-        string modeAttr = XsdNodes.Attr(node, "mode");
+        string? modeAttr = XsdNodes.Attr(node, "mode");
         string mode = modeAttr == null ? XsdOpenContent.ModeInterleave : XsdWhiteSpace.CollapseText(modeAttr);
         if (XsdOpenContent.ModeNone.Equals(mode))
             return new XsdOpenContent(XsdOpenContent.ModeNone, null);
-        IXdmNode any = XsdNodes.FirstXSChild(node, "any");
+        IXdmNode? any = XsdNodes.FirstXSChild(node, "any");
         if (any == null)
             throw XsdCompiler.Invalid("", "xs:openContent with mode " +
                 XsdLexHelper.Quote(mode) +
                 " requires an xs:any child");
         XsdWildcard wc = ParseWildcard(any);
-        if (wc.process.IsEmpty)
+        if (wc.process.Length == 0)
             wc.process = XsdWildcard.ProcessLax;
         return new XsdOpenContent(mode, wc);
     }
@@ -240,21 +240,21 @@ sealed class XsdComponentParser
         foreach (var body in bodies)
             if (body != null)
             {
-                IXdmNode oc = XsdNodes.FirstXSChild(body, "openContent");
+                IXdmNode? oc = XsdNodes.FirstXSChild(body, "openContent");
                 if (oc != null)
                 {
                     ct.openContent = ParseOpenContent(oc);
                     return;
                 }
             }
-        XsdSchemaDocument sd = this.c.curDoc;
+        XsdSchemaDocument? sd = this.c.curDoc;
         if (sd == null || sd.defaultOpenNode == null || ct.kind == XsdContentKind.Simple)
             return;
         // An empty content type (no particle content, not mixed - an empty
         // xs:sequence counts) takes the default only with appliesToEmpty="true";
         // mixed with an empty particle is not empty
         if (ct.kind != XsdContentKind.Mixed &&
-            XsdComponentChecks.IsEmptyParticle(this.c.schema.EffectiveParticle(ct)) &&
+            XsdComponentChecks.IsEmptyParticle(this.c.schema!.EffectiveParticle(ct)) &&
             !XsdNodes.BoolAttrTrue(sd.defaultOpenNode, "appliesToEmpty"))
             return;
         ct.openContent = ParseOpenContent(sd.defaultOpenNode);
@@ -266,22 +266,22 @@ sealed class XsdComponentParser
     /// </summary>
     private void ApplyDefaultAttrs(XsdComplexType ct, IXdmNode node)
     {
-        XsdSchemaDocument sd = this.c.curDoc;
+        XsdSchemaDocument? sd = this.c.curDoc;
         if (!this.c.IsXsd11 ||
             sd == null ||
             !sd.hasDefaultAttrs ||
             XsdNodes.AttrIs(node, "defaultAttributesApply", "false"))
             return;
-        XsdAttributeGroup ag = this.c.attrGroups.Get(sd.defaultAttrs);
+        XsdAttributeGroup? ag = this.c.attrGroups.Get(sd.defaultAttrs);
         if (ag == null)
             throw XsdCompiler.Invalid("src-resolve", "defaultAttributes group " + sd.defaultAttrs + " does not resolve");
         Dictionary<XsdName, XsdAttributeUse> seen = new();
         foreach (var use in ct.attrUses)
-            seen.Put(use.decl.name, use);
+            seen[use.decl!.name] = use;
         List<XsdAttributeUse> uses = new(ct.attrUses);
         foreach (var use in ag.uses)
         {
-            XsdAttributeUse prev = seen.Get(use.decl.name);
+            XsdAttributeUse? prev = seen.GetValueOrDefault(use.decl!.name);
             // The same attribute use, as when the type refers to the default group
             // itself, is no second one (ct-props-correct.4 speaks of two distinct
             // attribute uses)
@@ -295,7 +295,7 @@ sealed class XsdComponentParser
         }
         ct.attrUses = uses;
         if (ag.wildcard != null)
-            ct.attrWildcard = IntersectWildcards(ct.attrWildcard, ag.wildcard, true);
+            ct.attrWildcard = IntersectWildcards(ct.attrWildcard, ag.wildcard, true)!;
     }
 
     /// <summary>
@@ -324,8 +324,8 @@ sealed class XsdComponentParser
         use.docs = this.c.DocsOf(node);
         use.msgs = XsdMessages.MessagesOf(node);
         // Use-level {inheritable}: an explicit attribute on the use wins
-        string useInheritable = XsdNodes.Attr(node, "inheritable");
-        string @ref = XsdNodes.Attr(node, "ref");
+        string? useInheritable = XsdNodes.Attr(node, "inheritable");
+        string? @ref = XsdNodes.Attr(node, "ref");
         if (@ref != null)
         {
             if (XsdNodes.HasAttr(node, "name"))
@@ -333,13 +333,13 @@ sealed class XsdComponentParser
             if (XsdNodes.HasAttr(node, "type"))
                 throw XsdCompiler.Invalid("", "xs:attribute ref cannot also have a type");
             XsdName refName = XsdNodes.ResolveQName(node, @ref);
-            XsdAttributeDecl decl = this.c.schema.attributes.Get(refName);
+            XsdAttributeDecl? decl = this.c.schema!.attributes.Get(refName);
             if (decl != null && !this.c.ReachableNS(refName.Space))
                 throw XsdCompiler.Invalid("src-resolve", "attribute " + refName + " is in a namespace this schema does not import");
             if (decl == null)
             {
                 // The XML and XLink namespaces provide built-in attributes
-                decl = BuiltinAttrDecl(refName);
+                decl = BuiltinAttrDecl(refName)!;
                 if (decl == null)
                     throw XsdCompiler.Invalid("", "unresolved attribute ref " + @ref);
             }
@@ -348,12 +348,12 @@ sealed class XsdComponentParser
         else
         {
             string name = XsdNodes.DeclName(node);
-            if (name.IsEmpty || !XsdLexHelper.IsNCName(name))
+            if (name.Length == 0 || !XsdLexHelper.IsNCName(name))
                 throw XsdCompiler.Invalid("src-attribute", "local xs:attribute requires a valid NCName name or a ref (got " +
                     XsdLexHelper.Quote(name) +
                     ")");
             string ns = "";
-            string form = XsdNodes.Attr(node, "form");
+            string? form = XsdNodes.Attr(node, "form");
             if (form != null)
             {
                 if ("qualified".Equals(form))
@@ -362,7 +362,7 @@ sealed class XsdComponentParser
             else
                 if (this.c.attributeQualified)
                     ns = this.c.tns;
-            string localTNS = LocalTargetNS(node);
+            string? localTNS = LocalTargetNS(node);
             if (localTNS != null)
                 ns = localTNS;
             // no-xsi: an attribute declaration may not target the XSI namespace
@@ -388,13 +388,13 @@ sealed class XsdComponentParser
         else
             if ("prohibited".Equals(useText))
                 use.prohibited = true;
-        string @default = XsdNodes.Attr(node, "default");
+        string? @default = XsdNodes.Attr(node, "default");
         if (@default != null)
         {
             use.@default = @default;
             use.hasDefault = true;
         }
-        string @fixed = XsdNodes.Attr(node, "fixed");
+        string? @fixed = XsdNodes.Attr(node, "fixed");
         if (@fixed != null)
         {
             use.@fixed = @fixed;
@@ -455,8 +455,8 @@ sealed class XsdComponentParser
     private XsdEffectiveAttributes ParseAttributes(IXdmNode node)
     {
         List<XsdAttributeUse> uses = new();
-        XsdWildcard wc = null;
-        XsdWildcard localWC = null;
+        XsdWildcard? wc = null;
+        XsdWildcard? localWC = null;
         // The uses by name: {attribute uses} is a set (1.1 section 3.4.2.4), so
         // one use reached through two attribute groups is there once
         Dictionary<XsdName, XsdAttributeUse> seen = new();
@@ -465,21 +465,21 @@ sealed class XsdComponentParser
             if (XsdNodes.IsXS(child, "attribute"))
             {
                 XsdAttributeUse use = ParseAttrUse(child);
-                if (seen.PutIfAbsent(use.decl.name, use) != null)
+                if (seen.PutIfAbsent(use.decl!.name, use) != null)
                     throw XsdCompiler.Invalid("", "duplicate attribute " + use.decl.name);
                 uses.Add(use);
             }
             else
                 if (XsdNodes.IsXS(child, "attributeGroup"))
                 {
-                    string @ref = XsdNodes.Attr(child, "ref");
+                    string? @ref = XsdNodes.Attr(child, "ref");
                     if (@ref == null)
                         throw XsdCompiler.Invalid("", "attributeGroup without a ref");
                     XsdName aGName = XsdNodes.ResolveQName(child, @ref);
-                    XsdAttributeGroup ag = this.c.attrGroups.Get(aGName);
+                    XsdAttributeGroup? ag = this.c.attrGroups.Get(aGName);
                     if (ag != null && !this.c.ReachableNS(aGName.Space))
                         throw XsdCompiler.Invalid("src-resolve", "attributeGroup " + aGName + " is in a namespace this schema does not import");
-                    XsdAttributeGroup orig = this.c.redefineAttrGroup.Get(aGName);
+                    XsdAttributeGroup? orig = this.c.redefineAttrGroup.GetValueOrDefault(aGName);
                     if (orig != null && XsdCompiler.WithinRedefine(child))
                     {
                         // Redefined attributeGroup self-reference
@@ -492,14 +492,14 @@ sealed class XsdComponentParser
                     // is no second one
                     foreach (var groupUse in ag.uses)
                     {
-                        XsdAttributeUse prev = seen.PutIfAbsent(groupUse.decl.name, groupUse);
+                        XsdAttributeUse? prev = seen.PutIfAbsent(groupUse.decl!.name, groupUse);
                         if (prev == null)
                             uses.Add(groupUse);
                         else
                             if (prev != groupUse)
                                 throw XsdCompiler.Invalid("ct-props-correct.4", "duplicate attribute " + groupUse.decl.name);
                     }
-                    wc = IntersectWildcards(wc, ag.wildcard, this.c.IsXsd11);
+                    wc = IntersectWildcards(wc, ag.wildcard, this.c.IsXsd11)!;
                 }
                 else
                     if (XsdNodes.IsXS(child, "anyAttribute"))
@@ -509,14 +509,14 @@ sealed class XsdComponentParser
         // wildcard comes first, so its processContents wins; without one, that of
         // the first group wildcard
         if (localWC != null)
-            wc = IntersectWildcards(localWC, wc, this.c.IsXsd11);
+            wc = IntersectWildcards(localWC, wc, this.c.IsXsd11)!;
         return new XsdEffectiveAttributes(uses, wc);
     }
 
     /// <summary>go-xslt <code>parseLocalElement</code>: a local declaration or a reference.</summary>
     private XsdElementDecl ParseLocalElement(IXdmNode node)
     {
-        string @ref = XsdNodes.Attr(node, "ref");
+        string? @ref = XsdNodes.Attr(node, "ref");
         if (@ref != null)
         {
             if (XsdNodes.HasAttr(node, "name"))
@@ -526,22 +526,22 @@ sealed class XsdComponentParser
             if (XsdNodes.HasAttr(node, "type"))
                 throw XsdCompiler.Invalid("", "xs:element ref cannot also have a type");
             XsdName refName = XsdNodes.ResolveQName(node, @ref);
-            XsdElementDecl decl = this.c.schema.elements.Get(refName);
-            if (decl != null)
+            XsdElementDecl? refDecl = this.c.schema!.elements.Get(refName);
+            if (refDecl != null)
             {
                 if (!this.c.ReachableNS(refName.Space))
                     throw XsdCompiler.Invalid("src-resolve", "element " + refName + " is in a namespace this schema does not import");
-                return decl;
+                return refDecl;
             }
             throw XsdCompiler.Invalid("", "unresolved element ref " + refName);
         }
         string name = XsdNodes.DeclName(node);
-        if (name.IsEmpty || !XsdLexHelper.IsNCName(name))
+        if (name.Length == 0 || !XsdLexHelper.IsNCName(name))
             throw XsdCompiler.Invalid("src-element", "local xs:element requires a valid NCName name or a ref (got " +
                 XsdLexHelper.Quote(name) +
                 ")");
         string ns = "";
-        string form = XsdNodes.Attr(node, "form");
+        string? form = XsdNodes.Attr(node, "form");
         if (form != null)
         {
             if ("qualified".Equals(form))
@@ -550,7 +550,7 @@ sealed class XsdComponentParser
         else
             if (this.c.elementQualified)
                 ns = this.c.tns;
-        string localTNS = LocalTargetNS(node);
+        string? localTNS = LocalTargetNS(node);
         if (localTNS != null)
             ns = localTNS;
         XsdElementDecl decl = new XsdElementDecl(new XsdName(ns, name));
@@ -560,7 +560,7 @@ sealed class XsdComponentParser
         decl.@abstract = XsdNodes.AttrIs(node, "abstract", "true");
         decl.constraints = this.c.identity.ParseIdentityConstraints(node);
         decl.alternatives = ParseAlternatives(node);
-        if (decl.alternatives.IsNotEmpty)
+        if (decl.alternatives.Count != 0)
             this.c.alternated.Add(decl);
         return decl;
     }
@@ -592,7 +592,7 @@ sealed class XsdComponentParser
                     // model group holds one: the matchers, the automata and the UPA
                     // and restriction checks rely on that (a choice with such a branch
                     // is not emptiable through it)
-                    XsdParticle particle = ParseParticle(child);
+                    XsdParticle? particle = ParseParticle(child);
                     if (particle.max != 0)
                         mg.particles.Add(particle);
                     break;
@@ -647,13 +647,13 @@ sealed class XsdComponentParser
     private void ParseSimpleContent(XsdComplexType ct, IXdmNode sc)
     {
         ct.kind = XsdContentKind.Simple;
-        IXdmNode ext = XsdNodes.FirstXSChild(sc, "extension");
-        IXdmNode res = XsdNodes.FirstXSChild(sc, "restriction");
-        IXdmNode body = ext;
+        IXdmNode? ext = XsdNodes.FirstXSChild(sc, "extension");
+        IXdmNode? res = XsdNodes.FirstXSChild(sc, "restriction");
+        IXdmNode? body = ext;
         ct.derivation = XsdDerivation.Extension;
         if (body == null)
         {
-            body = res;
+            body = res!;
             ct.derivation = XsdDerivation.Restriction;
         }
         if (body == null)
@@ -669,8 +669,8 @@ sealed class XsdComponentParser
         // inline xs:simpleType legitimises it
         if (res != null && XsdNodes.FirstXSChild(body, "simpleType") == null)
         {
-            XsdSimpleType bst = SimpleContentType(@base);
-            if (XsdSimpleType.IsURTypeOf(bst) && (this.c.IsXsd11 || HasFacetChildren(body)))
+            XsdSimpleType? bst2 = SimpleContentType(@base);
+            if (XsdSimpleType.IsURTypeOf(bst2) && (this.c.IsXsd11 || HasFacetChildren(body)))
                 throw XsdCompiler.Invalid("src-ct.2", "a simpleContent restriction cannot start from xs:anySimpleType content");
         }
         // cos-ct-extends 1.5: a simple base whose {final} contains extension bars
@@ -680,8 +680,8 @@ sealed class XsdComponentParser
         ct.baseType = @base;
         // Effective simple type: an inline restriction simple type, else the
         // base's
-        XsdSimpleType simple = SimpleContentType(@base);
-        IXdmNode inline = XsdNodes.FirstXSChild(body, "simpleType");
+        XsdSimpleType? simple = SimpleContentType(@base);
+        IXdmNode? inline = XsdNodes.FirstXSChild(body, "simpleType");
         if (inline != null)
         {
             XsdSimpleType st = new XsdSimpleType();
@@ -707,8 +707,8 @@ sealed class XsdComponentParser
         else
             ct.simpleType = XsdSimpleType.AnySimpleType();
         XsdEffectiveAttributes attrs = ParseAttributes(body);
-        ct.attrUses = attrs.Uses();
-        ct.attrWildcard = attrs.Wildcard();
+        ct.attrUses = attrs.Uses;
+        ct.attrWildcard = attrs.Wildcard!;
         ct.asserts = ParseAsserts(body);
     }
 
@@ -728,8 +728,8 @@ sealed class XsdComponentParser
         // src-ct.5 (1.1): @mixed on complexType and complexContent must agree
         if (this.c.IsXsd11)
         {
-            string ccm = XsdNodes.Attr(cc, "mixed");
-            string ctm = cc.Parent == null ? null : XsdNodes.Attr(cc.Parent, "mixed");
+            string? ccm = XsdNodes.Attr(cc, "mixed");
+            string? ctm = cc.Parent == null ? null : XsdNodes.Attr(cc.Parent, "mixed");
             if (ccm != null && ctm != null)
             {
                 string aText = XsdWhiteSpace.CollapseText(ccm);
@@ -742,24 +742,24 @@ sealed class XsdComponentParser
         }
         if (XsdNodes.BoolAttrTrue(cc, "mixed"))
             mixed = true;
-        IXdmNode ext = XsdNodes.FirstXSChild(cc, "extension");
-        IXdmNode res = XsdNodes.FirstXSChild(cc, "restriction");
-        IXdmNode body = ext;
+        IXdmNode? ext = XsdNodes.FirstXSChild(cc, "extension");
+        IXdmNode? res = XsdNodes.FirstXSChild(cc, "restriction");
+        IXdmNode? body = ext;
         ct.derivation = XsdDerivation.Extension;
         if (body == null)
         {
-            body = res;
+            body = res!;
             ct.derivation = XsdDerivation.Restriction;
         }
         if (body == null)
             throw XsdCompiler.Invalid("", "complexContent without extension/restriction");
         IXsdType @base = this.c.ResolveType(body, XsdNodes.AttrOrEmpty(body, "base"));
         ct.baseType = @base;
-        ct.particle = ParseContentModel(body);
+        ct.particle = ParseContentModel(body)!;
         XsdComponentChecks.CheckElementConsistency(ct.particle);
         XsdEffectiveAttributes attrs = ParseAttributes(body);
-        ct.attrUses = attrs.Uses();
-        ct.attrWildcard = attrs.Wildcard();
+        ct.attrUses = attrs.Uses;
+        ct.attrWildcard = attrs.Wildcard!;
         ct.asserts = ParseAsserts(body);
         ct.kind = mixed ? XsdContentKind.Mixed : XsdContentKind.ElementOnly;
         // An extension that adds only attributes inherits a mixed base's content
@@ -806,7 +806,7 @@ sealed class XsdComponentParser
             return b;
         if (b == null)
             return a;
-        if (a.parts.IsNotEmpty || b.parts.IsNotEmpty)
+        if (a.parts.Count != 0 || b.parts.Count != 0)
         {
             // A union operand: leave the already computed result alone
             return a;
@@ -815,14 +815,14 @@ sealed class XsdComponentParser
         // The first operand's processContents (3.6.2.2)
         ret.process = a.process;
         ret.targetNS = a.targetNS;
-        ret.notNS.AddAll(a.notNS);
-        ret.notNS.AddAll(b.notNS);
-        ret.notNames.AddAll(a.notNames);
-        ret.notNames.AddAll(b.notNames);
+        ret.notNS.AddRange(a.notNS);
+        ret.notNS.AddRange(b.notNS);
+        ret.notNames.AddRange(a.notNames);
+        ret.notNames.AddRange(b.notNames);
         // ##defined survives an intersection when either operand carries it
         ret.notDefined = a.notDefined || b.notDefined;
-        ret.notDefNames.AddAll(a.notDefNames);
-        ret.notDefNames.AddAll(b.notDefNames);
+        ret.notDefNames.AddRange(a.notDefNames);
+        ret.notDefNames.AddRange(b.notDefNames);
         if (XsdWildcard.NsAny.Equals(a.nsMode))
         {
             ret.nsMode = b.nsMode;
@@ -847,10 +847,10 @@ sealed class XsdComponentParser
                         // two negated namespace names are not expressible
                         if (!xsd11)
                         {
-                            if (a.targetNS.IsEmpty)
+                            if (a.targetNS.Length == 0)
                                 ret.targetNS = b.targetNS;
                             else
-                                if (!b.targetNS.IsEmpty)
+                                if (b.targetNS.Length != 0)
                                     throw XsdCompiler.Invalid("src-ct.4", "the intersection of the ##other wildcards of " +
                                         XsdLexHelper.Quote(a.targetNS) +
                                         " and " +
@@ -891,8 +891,8 @@ sealed class XsdComponentParser
     private CompiledXPath CompileTest(string test, string? baseUri, OrderedDictionary<string, string> ns, string defaultNS, bool valueVar, string what)
     {
         StaticContext sc = new StaticContext();
-        foreach (var entry in ns.EntrySet())
-            if (!entry.Key .IsEmpty)
+        foreach (var entry in ns)
+            if (entry.Key.Length != 0)
                 sc.DeclareNamespace(entry.Key, entry.Value);
         sc.SetDefaultElementNamespace(defaultNS);
         sc.SetXsdVersion(this.c.version);
@@ -937,8 +937,8 @@ sealed class XsdComponentParser
         foreach (var child in XsdNodes.Children(node))
             if (XsdNodes.IsXS(child, "assert"))
                 ret.Add(ParseAssert(child));
-        if (ret.IsNotEmpty)
-            this.c.schema.hasAsserts = true;
+        if (ret.Count != 0)
+            this.c.schema!.hasAsserts = true;
         return ret;
     }
 
@@ -952,7 +952,7 @@ sealed class XsdComponentParser
     internal List<XsdTypeAlternative> ParseAlternatives(IXdmNode node)
     {
         List<XsdTypeAlternative> ret = new();
-        IXdmNode last = null;
+        IXdmNode? last = null;
         foreach (var child in XsdNodes.Children(node))
             if (XsdNodes.IsXS(child, "alternative"))
                 last = child;
@@ -960,7 +960,7 @@ sealed class XsdComponentParser
         {
             if (!XsdNodes.IsXS(child, "alternative"))
                 continue;
-            string test = XsdNodes.Attr(child, "test");
+            string? test = XsdNodes.Attr(child, "test");
             // Only the last alternative (the default) may omit @test (3.3.3)
             if (test == null && child != last)
                 throw XsdCompiler.Invalid("", "only the last xs:alternative may omit @test");
@@ -972,12 +972,12 @@ sealed class XsdComponentParser
                 alt.xPath = CompileTest(test, FnAccessor.GetBaseUri(child), alt.ns, alt.defaultNS, false, "xs:alternative/@test");
                 alt.rawTest = test;
             }
-            string typeRef = XsdNodes.Attr(child, "type");
+            string? typeRef = XsdNodes.Attr(child, "type");
             if (typeRef != null)
                 alt.type = this.c.ResolveType(child, typeRef);
             else
             {
-                IXdmNode inlineCT = XsdNodes.FirstXSChild(child, "complexType");
+                IXdmNode? inlineCT = XsdNodes.FirstXSChild(child, "complexType");
                 if (inlineCT != null)
                 {
                     XsdComplexType ct = new XsdComplexType();
@@ -986,7 +986,7 @@ sealed class XsdComponentParser
                 }
                 else
                 {
-                    IXdmNode inlineST = XsdNodes.FirstXSChild(child, "simpleType");
+                    IXdmNode? inlineST = XsdNodes.FirstXSChild(child, "simpleType");
                     if (inlineST != null)
                     {
                         XsdSimpleType st = new XsdSimpleType();
@@ -1017,15 +1017,15 @@ sealed class XsdComponentParser
         XsdWildcard wc = new XsdWildcard();
         wc.targetNS = this.c.tns;
         wc.process = XsdWildcard.ProcessStrict;
-        string process = XsdNodes.Attr(node, "processContents");
+        string? process = XsdNodes.Attr(node, "processContents");
         if (process != null)
             wc.process = process;
-        string nsc = XsdNodes.Attr(node, "namespace");
-        string notNS = XsdNodes.Attr(node, "notNamespace");
+        string? nsc = XsdNodes.Attr(node, "namespace");
+        string? notNS = XsdNodes.Attr(node, "notNamespace");
         string local = XsdNodes.LocalName(node);
         if (nsc != null && notNS != null)
             throw XsdCompiler.Invalid("", "xs:" + local + " must not carry both namespace and notNamespace");
-        if (nsc != null && nsc.IsEmpty)
+        if (nsc != null && nsc.Length == 0)
         {
             // An explicit empty list admits nothing
             wc.nsMode = XsdWildcard.NsList;
@@ -1057,7 +1057,7 @@ sealed class XsdComponentParser
         {
             // XSD 1.1 @notNamespace: everything except these namespaces
             List<string> tokens = XsdLexHelper.XmlFields(notNS);
-            if (tokens.IsEmpty)
+            if (tokens.Count == 0)
                 throw XsdCompiler.Invalid("", "notNamespace must not be empty");
             foreach (var token in tokens)
             {
@@ -1073,7 +1073,7 @@ sealed class XsdComponentParser
                             wc.notNS.Add(token);
             }
         }
-        string notQName = XsdNodes.Attr(node, "notQName");
+        string? notQName = XsdNodes.Attr(node, "notQName");
         if (notQName != null)
         {
             bool attrWildcard = "anyAttribute".Equals(local);
@@ -1084,9 +1084,9 @@ sealed class XsdComponentParser
                     // Every global declaration of the schema; pass 1 registered them all
                     wc.notDefined = true;
                     if (attrWildcard)
-                        wc.notDefNames.AddAll(this.c.schema.attributes.KeySet());
+                        wc.notDefNames.AddRange(this.c.schema!.attributes.KeySet());
                     else
-                        wc.notDefNames.AddAll(this.c.schema.elements.KeySet());
+                        wc.notDefNames.AddRange(this.c.schema!.elements.KeySet());
                 }
                 else
                     if ("##definedSibling".Equals(token))
@@ -1142,14 +1142,14 @@ sealed class XsdComponentParser
                     return new XsdParticle(min, max, ParseModelGroup(node));
                 case "group":
                 {
-                    string @ref = XsdNodes.Attr(node, "ref");
+                    string? @ref = XsdNodes.Attr(node, "ref");
                     if (@ref == null)
                         throw XsdCompiler.Invalid("", "group without a ref");
                     XsdName groupName = XsdNodes.ResolveQName(node, @ref);
-                    XsdModelGroup group = this.c.groups.Get(groupName);
+                    XsdModelGroup? group = this.c.groups.Get(groupName);
                     if (group != null && !this.c.ReachableNS(groupName.Space))
                         throw XsdCompiler.Invalid("src-resolve", "group " + groupName + " is in a namespace this schema does not import");
-                    XsdModelGroup orig = this.c.redefineGroup.Get(groupName);
+                    XsdModelGroup? orig = this.c.redefineGroup.GetValueOrDefault(groupName);
                     if (orig != null && XsdCompiler.WithinRedefine(node))
                     {
                         // Reference to a redefined group from inside the redefine
@@ -1166,7 +1166,7 @@ sealed class XsdComponentParser
                     XsdElementDecl decl = ParseLocalElement(node);
                     XsdParticle ret = new XsdParticle(min, max, decl);
                     List<XsdDocumentation> docs = this.c.DocsOf(node);
-                    if (docs.IsNotEmpty)
+                    if (docs.Count != 0)
                         ret.docs = docs;
                     return ret;
                 }
@@ -1200,27 +1200,27 @@ sealed class XsdComponentParser
             this.c.allCTs.Add(ct);
             ct.docs = this.c.DocsOf(node);
             ct.@abstract = XsdNodes.AttrIs(node, "abstract", "true");
-            string final = XsdNodes.Attr(node, "final");
+            string? final = XsdNodes.Attr(node, "final");
             if (final != null)
                 ct.final = XsdDerivation.ParseBlockSet(final);
             else
-                if (!this.c.finalDefault.IsEmpty)
+                if (this.c.finalDefault.Length != 0)
                     ct.final = XsdDerivation.ParseBlockSet(this.c.finalDefault);
-            string block = XsdNodes.Attr(node, "block");
+            string? block = XsdNodes.Attr(node, "block");
             if (block != null)
                 ct.block = XsdDerivation.ParseBlockSet(block);
             else
-                if (!this.c.blockDefault.IsEmpty)
+                if (this.c.blockDefault.Length != 0)
                     ct.block = XsdDerivation.ParseBlockSet(this.c.blockDefault);
             bool mixed = XsdNodes.BoolAttrTrue(node, "mixed");
-            IXdmNode sc = XsdNodes.FirstXSChild(node, "simpleContent");
+            IXdmNode? sc = XsdNodes.FirstXSChild(node, "simpleContent");
             if (sc != null)
             {
                 ParseSimpleContent(ct, sc);
                 ApplyDefaultAttrs(ct, node);
                 return;
             }
-            IXdmNode cc = XsdNodes.FirstXSChild(node, "complexContent");
+            IXdmNode? cc = XsdNodes.FirstXSChild(node, "complexContent");
             if (cc != null)
             {
                 ParseComplexContent(ct, cc, mixed);
@@ -1229,12 +1229,12 @@ sealed class XsdComponentParser
             }
             // Shorthand: a direct model group plus attributes, an implicit
             // restriction of xs:anyType
-            XsdParticle particle = ParseContentModel(node);
-            ct.particle = particle;
+            XsdParticle? particle = ParseContentModel(node);
+            ct.particle = particle!;
             XsdComponentChecks.CheckElementConsistency(particle);
             XsdEffectiveAttributes attrs = ParseAttributes(node);
-            ct.attrUses = attrs.Uses();
-            ct.attrWildcard = attrs.Wildcard();
+            ct.attrUses = attrs.Uses;
+            ct.attrWildcard = attrs.Wildcard!;
             ct.asserts = ParseAsserts(node);
             if (mixed)
                 ct.kind = XsdContentKind.Mixed;
@@ -1269,9 +1269,9 @@ sealed class XsdComponentParser
     {
         XsdEffectiveAttributes attrs = ParseAttributes(node);
         List<XsdAttributeUse> kept = new();
-        foreach (var use in attrs.Uses())
+        foreach (var use in attrs.Uses)
             if (!use.prohibited)
                 kept.Add(use);
-        return new XsdAttributeGroup(kept, attrs.Wildcard());
+        return new XsdAttributeGroup(kept, attrs.Wildcard);
     }
 }

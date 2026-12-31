@@ -18,7 +18,7 @@ sealed class XsdRegexGrammar
     private const int MaxClassNesting = 1_000;
 
     /// <summary>The closed vocabulary of catEsc general categories (Appendix F charProp).</summary>
-    private static readonly HashSet<string> Categories = new("L", "Lu", "Ll", "Lt", "Lm", "Lo", "M", "Mn", "Mc", "Me", "N", "Nd", "Nl", "No", "P", "Pc", "Pd", "Ps", "Pe", "Pi", "Pf", "Po", "Z", "Zs", "Zl", "Zp", "S", "Sm", "Sc", "Sk", "So", "C", "Cc", "Cf", "Co", "Cn");
+    private static readonly HashSet<string> Categories = ["L", "Lu", "Ll", "Lt", "Lm", "Lo", "M", "Mn", "Mc", "Me", "N", "Nd", "Nl", "No", "P", "Pc", "Pd", "Ps", "Pe", "Pi", "Pf", "Po", "Z", "Zs", "Zl", "Zp", "S", "Sm", "Sc", "Sk", "So", "C", "Cc", "Cf", "Co", "Cn"];
 
     private static readonly XsdRegexGrammar Instance = new XsdRegexGrammar();
 
@@ -29,7 +29,7 @@ sealed class XsdRegexGrammar
     private sealed class GrammarError : Exception
     {
         internal GrammarError(string message)
-            : base(message, null, false, false)
+            : base(message)
         {
         }
     }
@@ -41,7 +41,7 @@ sealed class XsdRegexGrammar
             XPathRegex.Compile("\\p{Is" + name + "}", "", true);
             return true;
         }
-        catch (XPathException ex)
+        catch (XPathException)
         {
             return false;
         }
@@ -54,7 +54,7 @@ sealed class XsdRegexGrammar
 
     private static bool AllDigits(string s)
     {
-        if (s.IsEmpty)
+        if (s.Length == 0)
             return false;
         for (int i = 0; i < s.Length; i++)
             if (!IsDigit(s[i]))
@@ -64,7 +64,7 @@ sealed class XsdRegexGrammar
 
     private static bool ValidQuantBody(string s)
     {
-        if (s.IsEmpty)
+        if (s.Length == 0)
             return false;
         int comma = s.IndexOf(',');
         string min = comma < 0 ? s : s[0..comma];
@@ -72,14 +72,14 @@ sealed class XsdRegexGrammar
             return false;
         if (comma >= 0 && comma < s.Length - 1)
         {
-            string max = s[comma + 1..];
+            string max = s[(comma + 1)..];
             if (!AllDigits(max))
                 return false;
             // Compared as unbounded naturals: strip leading zeros, longer wins,
             // else lexicographic
             string n = TrimLeftZeros(min);
             string m = TrimLeftZeros(max);
-            if (n.Length > m.Length || (n.Length == m.Length && n.CompareTo(m) > 0))
+            if (n.Length > m.Length || (n.Length == m.Length && string.CompareOrdinal(n, m) > 0))
                 return false;
         }
         return true;
@@ -97,7 +97,7 @@ sealed class XsdRegexGrammar
 
     private static string Slice(int[] a, int from, int to)
     {
-        return new string(a, from, to - from);
+        return Arith.FromCodePoints(a, from, to - from);
     }
 
     /// <summary>
@@ -113,7 +113,7 @@ sealed class XsdRegexGrammar
         if (body.StartsWith("Is", StringComparison.Ordinal))
         {
             string name = body[2..];
-            if (name.IsEmpty)
+            if (name.Length == 0)
                 throw new GrammarError("\\p{Is}: missing block name");
             for (int i = 0; i < name.Length; i++)
             {
@@ -325,7 +325,7 @@ sealed class XsdRegexGrammar
     /// </summary>
     private static void ValidateImpl(string pattern, bool xsd11)
     {
-        int[] a = StringHelper.GetCodePoints(pattern);
+        int[] a = Arith.GetCodePoints(pattern);
         bool prevQuant = false;
         bool prevAtom = false;
         int depth = 0;

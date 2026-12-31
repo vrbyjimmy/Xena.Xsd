@@ -49,8 +49,8 @@ internal static class ETriStateExtensions
 
         public bool IsFalse => value == ETriState.False;
 
-        public bool IsDefined => value != ETriState.Undefined;
+        public bool IsKnown => value != ETriState.Undefined;
 
-        public bool IsUndefined => value == ETriState.Undefined;
+        public bool IsUnknown => value == ETriState.Undefined;
     }
 }

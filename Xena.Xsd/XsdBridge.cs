@@ -87,16 +87,16 @@ sealed class XsdBridge : IXdmSchemaSet
     /// </summary>
     internal XdmQName GetAnonymousName(IXsdType type)
     {
-        XdmQName existing = this.rWLock.ReadLockedGet(() => this.anonymousNames.Get(type));
+        XdmQName? existing = this.rWLock.ReadLockedGet(() => this.anonymousNames.GetValueOrDefault(type));
         if (existing != null)
             return existing;
         return this.rWLock.WriteLockedGet(() => {
-            XdmQName name = this.anonymousNames.Get(type);
+            XdmQName? name = this.anonymousNames.GetValueOrDefault(type);
             if (name == null)
             {
                 name = new XdmQName("", AnonymousPrefix + (this.anonymousNames.Count + 1));
-                this.anonymousNames.Put(type, name);
-                this.anonymousTypes.Put(name.LocalName, type);
+                this.anonymousNames[type] = name;
+                this.anonymousTypes[name.LocalName] = type;
             }
             return name;
         });
@@ -109,9 +109,9 @@ sealed class XsdBridge : IXdmSchemaSet
     /// </summary>
     private IXsdType? GetAnonymousType(XsdName name)
     {
-        if (!name.Space .IsEmpty || !name.Local .StartsWith(AnonymousPrefix, StringComparison.Ordinal))
+        if (name.Space.Length != 0 || !name.Local.StartsWith(AnonymousPrefix, StringComparison.Ordinal))
             return null;
-        return this.rWLock.ReadLockedGet(() => this.anonymousTypes.Get(name.Local));
+        return this.rWLock.ReadLockedGet(() => this.anonymousTypes.GetValueOrDefault(name.Local));
     }
 
     /// <summary>
@@ -132,13 +132,13 @@ sealed class XsdBridge : IXdmSchemaSet
                 return null;
             if ("error".Equals(local))
                 return XsdSimpleType.Error;
-            XsdSimpleType list = XsdCompiler.BuiltinList(local);
+            XsdSimpleType? list = XsdCompiler.BuiltinList(local);
             if (list != null)
                 return list;
-            AtomicType atom = XsdCompiler.BuiltinAtom(local);
+            AtomicType? atom = XsdCompiler.BuiltinAtom(local);
             if (atom != null)
             {
-                XsdSimpleType simple = XsdSimpleType.Builtin(atom);
+                XsdSimpleType simple = XsdSimpleType.Builtin(atom.Value);
                 if (atom == AtomicType.DateTimeStamp)
                 {
                     simple.facets.explicitTZ = "required";
@@ -150,7 +150,7 @@ sealed class XsdBridge : IXdmSchemaSet
                 return XsdComplexType.AnyType();
             return this.schema.types.Get(name);
         }
-        IXsdType anonymous = GetAnonymousType(name);
+        IXsdType? anonymous = GetAnonymousType(name);
         return anonymous != null ? anonymous : this.schema.types.Get(name);
     }
 
@@ -173,7 +173,7 @@ sealed class XsdBridge : IXdmSchemaSet
     /// </summary>
     public IXdmTypeDefinition? GetTypeDefinition(XdmQName name)
     {
-        IXsdType type = TypeByName(XsdName.Of(name));
+        IXsdType? type = TypeByName(XsdName.Of(name));
         return type == null ? null : DefinitionOf(type);
     }
 
@@ -184,7 +184,7 @@ sealed class XsdBridge : IXdmSchemaSet
     /// </summary>
     public IXdmElementDeclaration? GetElementDeclaration(XdmQName name)
     {
-        XsdElementDecl decl = this.schema.elements.Get(XsdName.Of(name));
+        XsdElementDecl? decl = this.schema.elements.Get(XsdName.Of(name));
         return decl == null ? null : new XsdElementDeclaration(this, decl);
     }
 
@@ -195,7 +195,7 @@ sealed class XsdBridge : IXdmSchemaSet
     /// </summary>
     public IXdmAttributeDeclaration? GetAttributeDeclaration(XdmQName name)
     {
-        XsdAttributeDecl decl = this.schema.attributes.Get(XsdName.Of(name));
+        XsdAttributeDecl? decl = this.schema.attributes.Get(XsdName.Of(name));
         return decl == null ? null : new XsdAttributeDeclaration(this, decl);
     }
 
@@ -210,32 +210,32 @@ sealed class XsdBridge : IXdmSchemaSet
     {
         List<IXdmNode> clones = new();
         List<IXdmNode> originals = new();
-        IXdmNode root = IXdmNode.CreateElement(element.Name, element.Line, element.Column);
+        IXdmNode root = IXdmNode.CreateElement(element.Name!, element.Line, element.Column);
         Stack<IXdmNode[]> work = new();
         work.Push(new IXdmNode[] { element, root });
-        while (!work.IsEmpty)
+        while (work.Count != 0)
         {
             IXdmNode[] pair = work.Pop();
             IXdmNode orig = pair[0];
             IXdmNode copy = pair[1];
             clones.Add(copy);
             originals.Add(orig);
-            foreach (var entry in orig.DeclaredNamespaces .EntrySet())
+            foreach (var entry in orig.DeclaredNamespaces)
                 copy.DeclareNamespace(entry.Key, entry.Value);
-            foreach (var attr in orig.AllAttributes)
+            foreach (var attr in orig.GetAllAttributes())
             {
                 // The copy reports the location of its copied element
-                IXdmNode attrCopy = IXdmNode.CreateAttribute(attr.Name, attr.Value);
+                IXdmNode attrCopy = IXdmNode.CreateAttribute(attr.Name!, attr.Value!);
                 copy.AddAttribute(attrCopy);
                 clones.Add(attrCopy);
                 originals.Add(attr);
             }
             List<IXdmNode[]> children = new();
-            StringBuilder text = null;
+            StringBuilder? text = null;
             int childrenCount = orig.ChildCount;
             for (int i = 0; i <= childrenCount; i++)
             {
-                IXdmNode child = i < childrenCount ? orig.GetChildAtIndex(i) : null;
+                IXdmNode? child = i < childrenCount ? orig.GetChildAtIndex(i) : null;
                 if (child != null && child.IsText)
                 {
                     if (text == null)
@@ -250,18 +250,18 @@ sealed class XsdBridge : IXdmSchemaSet
                 }
                 if (child != null && child.IsElement)
                 {
-                    IXdmNode childCopy = IXdmNode.CreateElement(child.Name, child.Line, child.Column);
+                    IXdmNode childCopy = IXdmNode.CreateElement(child.Name!, child.Line, child.Column);
                     copy.AppendChild(childCopy);
                     children.Add(new IXdmNode[] { child, childCopy });
                 }
             }
             for (int i = children.Count - 1; i >= 0; i--)
-                work.Push(children.Get(i));
+                work.Push(children[i]);
         }
         // Detaching loses the bindings declared on an ancestor, which xsi:type and
         // QName values resolve against
-        OrderedDictionary<string, string> declared = element.DeclaredNamespaces;
-        foreach (var entry in element.InScopeNamespaces .EntrySet())
+        IReadOnlyDictionary<string, string> declared = element.DeclaredNamespaces;
+        foreach (var entry in element.GetInScopeNamespaces() )
             if (!"xml".Equals(entry.Key) && !declared.ContainsKey(entry.Key))
                 root.DeclareNamespace(entry.Key, entry.Value);
         root.AssignDocumentOrder();
@@ -271,7 +271,7 @@ sealed class XsdBridge : IXdmSchemaSet
     private static bool IsXmlWhitespace(string text)
     {
         // Unlike XmlWhitespace.isAllXmlWhitespace, the empty string counts as whitespace only
-        return text.IsEmpty || XmlWhitespace.IsAllXmlWhitespace(text);
+        return text.Length == 0 || XsdLexical.IsAllXmlWhitespace(text);
     }
 
     private static bool IsSingleToken(string value)
@@ -286,7 +286,7 @@ sealed class XsdBridge : IXdmSchemaSet
     /// </summary>
     private static XdmIdKind GetSchemaIDKind(XdmSchemaType type, string value)
     {
-        XdmQName @base = type.AtomicBase;
+        XdmQName? @base = type.AtomicBase;
         if (@base == null)
             return XdmIdKind.None;
         switch (@base.LocalName)
@@ -294,7 +294,7 @@ sealed class XsdBridge : IXdmSchemaSet
             case "ID":
                 return !type.IsList || IsSingleToken(value) ? XdmIdKind.Id : XdmIdKind.None;
             case "IDREF":
-                return type.IsList ? XdmIdKind.Idrefs : XdmIdKind.IdRef;
+                return type.IsList ? XdmIdKind.IdRefs : XdmIdKind.IdRef;
             default:
                 return XdmIdKind.None;
         }
@@ -309,7 +309,7 @@ sealed class XsdBridge : IXdmSchemaSet
     {
         if (type is XsdSimpleType simple && simple != XsdSimpleType.Absent && simple.variety == XsdVariety.Union)
         {
-            XsdSimpleType member = XsdTypeDefinition.AcceptingMember(simple, value, at, version);
+            XsdSimpleType? member = XsdTypeDefinition.AcceptingMember(simple, value, at, version);
             if (member != null)
                 return member;
         }
@@ -324,7 +324,7 @@ sealed class XsdBridge : IXdmSchemaSet
     /// </summary>
     private XdmSchemaType SchemaTypeOf(Dictionary<TypeKey, XdmSchemaType> cache, IXsdType type, IXsdType valueType)
     {
-        return cache.ComputeIfAbsent(new TypeKey(type, valueType), k => XdmSchemaType.Of(DefinitionOf(k.Type()), DefinitionOf(k.ValueType)));
+        return cache.ComputeIfAbsent(new TypeKey(type, valueType), k => XdmSchemaType.Of(DefinitionOf(k.Type), DefinitionOf(k.ValueType)));
     }
 
     /// <summary>
@@ -334,13 +334,13 @@ sealed class XsdBridge : IXdmSchemaSet
     /// </summary>
     private static XdmQName FixupAttributeName(IXdmNode element, XsdName name)
     {
-        if (name.Space .IsEmpty)
+        if (name.Space.Length == 0)
             return new XdmQName(name.Local);
         if (XdmConstants.NsXml.Equals(name.Space))
             return new XdmQName(name.Space, name.Local, "xml");
-        OrderedDictionary<string, string> inScope = element.InScopeNamespaces;
-        foreach (var entry in inScope.EntrySet())
-            if (!entry.Key .IsEmpty && name.Space .Equals(entry.Value))
+        OrderedDictionary<string, string> inScope = element.GetInScopeNamespaces();
+        foreach (var entry in inScope)
+            if (entry.Key.Length != 0 && name.Space.Equals(entry.Value))
                 return new XdmQName(name.Space, name.Local, entry.Key);
         int n = 1;
         while (inScope.ContainsKey("ns" + n))
@@ -358,41 +358,41 @@ sealed class XsdBridge : IXdmSchemaSet
     /// </summary>
     private void Annotate(Cloned cloned, XsdValidationRun run)
     {
-        Dictionary<IXdmNode, IXsdType> types = run.NodeTypes;
+        Dictionary<IXdmNode, IXsdType>? types = run.NodeTypes;
         Dictionary<TypeKey, XdmSchemaType> cache = new();
-        for (int i = 0; i < cloned.Clones .Count; i++)
+        for (int i = 0; i < cloned.Clones.Count; i++)
         {
-            IXdmNode copy = cloned.Clones .Get(i);
-            IXdmNode orig = cloned.Originals .Get(i);
+            IXdmNode copy = cloned.Clones [i];
+            IXdmNode orig = cloned.Originals [i];
             bool element = orig.IsElement;
-            IXsdType type = types.Get(copy);
+            IXsdType? type = types!.GetValueOrDefault(copy);
             if (type == null)
             {
-                orig.SetSchemaType(null);
-                orig.SetNilled(false);
-                orig.SetTypeAnnotation(element ? AnyType : null);
+                orig.SchemaType = null;
+                orig.IsNilled = false;
+                orig.TypeAnnotation = element ? AnyType : null;
                 continue;
             }
-            bool nilled = element && run.NodeNilled .Contains(copy);
-            IXsdType valueType = nilled ? type : ValueTypeOf(type, copy.StringValue, copy, run.Schema .Version);
+            bool nilled = element && run.NodeNilled!.Contains(copy);
+            IXsdType valueType = nilled ? type : ValueTypeOf(type, copy.StringValue, copy, run.Schema.Version);
             XdmSchemaType schemaType = SchemaTypeOf(cache, type, valueType);
-            orig.SetSchemaType(schemaType);
-            orig.SetTypeAnnotation(null);
+            orig.SchemaType = schemaType;
+            orig.TypeAnnotation = null;
             if (element)
             {
                 // [nilled] is assigned unconditionally: this episode replaces what a
                 // previous one left
-                orig.SetNilled(nilled);
+                orig.IsNilled = nilled;
                 if (schemaType.AtomicBase != null && !nilled)
-                    orig.SetIDKind(GetSchemaIDKind(schemaType, orig.StringValue));
+                    orig.IdKind = GetSchemaIDKind(schemaType, orig.StringValue);
             }
             else
             {
-                XdmIdKind kind = GetSchemaIDKind(schemaType, orig.Value);
+                XdmIdKind kind = GetSchemaIDKind(schemaType, orig.Value!);
                 if (kind != XdmIdKind.None)
                 {
-                    orig.SetIDKind(kind);
-                    orig.SetValue(XdmTreeBuilder.NormaliseTokenised(orig.Value));
+                    orig.IdKind = kind;
+                    orig.SetValue(XdmTreeBuilder.NormaliseTokenised(orig.Value!));
                 }
             }
         }
@@ -404,40 +404,40 @@ sealed class XsdBridge : IXdmSchemaSet
     /// </summary>
     private bool SupplyDefaults(Cloned cloned, XsdValidationRun run)
     {
-        Dictionary<IXdmNode, List<DefaultAttr>> defaults = run.NodeDefaults;
-        if (defaults.IsEmpty)
+        Dictionary<IXdmNode, List<DefaultAttr>>? defaults = run.NodeDefaults;
+        if (defaults!.Count == 0)
             return false;
         Dictionary<TypeKey, XdmSchemaType> cache = new();
         bool changed = false;
-        for (int i = 0; i < cloned.Clones .Count; i++)
+        for (int i = 0; i < cloned.Clones.Count; i++)
         {
-            IXdmNode copy = cloned.Clones .Get(i);
-            IXdmNode orig = cloned.Originals .Get(i);
+            IXdmNode copy = cloned.Clones [i];
+            IXdmNode orig = cloned.Originals [i];
             if (!orig.IsElement)
                 continue;
-            List<DefaultAttr> list = defaults.Get(copy);
+            List<DefaultAttr>? list = defaults.GetValueOrDefault(copy);
             if (list == null)
                 continue;
             foreach (DefaultAttr @default in list)
             {
                 // Only an absent use is recorded, but the same original can be reached
                 // by more than one episode
-                if (orig.GetAttribute(@default.Name .Space, @default.Name .Local) != null)
+                if (orig.GetAttribute(@default.Name.Space, @default.Name.Local) != null)
                     continue;
                 // The default attribute reports the location of its element
-                IXdmNode attr = IXdmNode.CreateAttribute(FixupAttributeName(orig, @default.Name), @default.Value());
+                IXdmNode attr = IXdmNode.CreateAttribute(FixupAttributeName(orig, @default.Name), @default.Value);
                 orig.AddAttribute(attr);
                 changed = true;
-                if (@default.Type() != null)
+                if (@default.Type != null)
                 {
-                    IXsdType valueType = ValueTypeOf(@default.Type(), @default.Value(), orig, run.Schema .Version);
-                    XdmSchemaType schemaType = SchemaTypeOf(cache, @default.Type(), valueType);
-                    attr.SetSchemaType(schemaType);
-                    XdmIdKind kind = GetSchemaIDKind(schemaType, @default.Value());
+                    IXsdType valueType = ValueTypeOf(@default.Type, @default.Value, orig, run.Schema.Version);
+                    XdmSchemaType schemaType = SchemaTypeOf(cache, @default.Type, valueType);
+                    attr.SchemaType = schemaType;
+                    XdmIdKind kind = GetSchemaIDKind(schemaType, @default.Value);
                     if (kind != XdmIdKind.None)
                     {
-                        attr.SetIDKind(kind);
-                        attr.SetValue(XdmTreeBuilder.NormaliseTokenised(@default.Value()));
+                        attr.IdKind = kind;
+                        attr.SetValue(XdmTreeBuilder.NormaliseTokenised(@default.Value));
                     }
                 }
             }
@@ -456,21 +456,21 @@ sealed class XsdBridge : IXdmSchemaSet
     /// </summary>
     private static bool SupplyDefaultContent(Cloned cloned, XsdValidationRun run)
     {
-        Dictionary<IXdmNode, DefaultContent> content = run.NodeDefaultContent;
-        if (content == null || content.IsEmpty)
+        Dictionary<IXdmNode, DefaultContent>? content = run.NodeDefaultContent;
+        if (content == null || content.Count == 0)
             return false;
         bool changed = false;
-        for (int i = 0; i < cloned.Clones .Count; i++)
+        for (int i = 0; i < cloned.Clones.Count; i++)
         {
-            IXdmNode copy = cloned.Clones .Get(i);
-            DefaultContent @default = content.Get(copy);
+            IXdmNode copy = cloned.Clones [i];
+            DefaultContent? @default = content.GetValueOrDefault(copy);
             if (@default == null)
                 continue;
-            IXdmNode orig = cloned.Originals .Get(i);
-            IXsdType valueType = ValueTypeOf(@default.Type(), @default.Value(), copy, run.Schema .Version);
-            XsdSimpleType wSType = valueType is XsdSimpleType st ? st : @default.Type();
-            string normalised = XsdWhiteSpace.Apply(wSType.EffectiveWhiteSpace(), @default.Value());
-            if (normalised.IsEmpty)
+            IXdmNode orig = cloned.Originals [i];
+            IXsdType valueType = ValueTypeOf(@default.Type, @default.Value, copy, run.Schema.Version);
+            XsdSimpleType wSType = valueType is XsdSimpleType st ? st : @default.Type;
+            string normalised = XsdWhiteSpace.Apply(wSType.EffectiveWhiteSpace(), @default.Value);
+            if (normalised.Length == 0)
                 continue;
             // The text node reports the location of its element
             orig.AppendChild(IXdmNode.CreateText(normalised));
@@ -488,17 +488,17 @@ sealed class XsdBridge : IXdmSchemaSet
     private static bool StripElementOnlyWhitespace(Cloned cloned, XsdValidationRun run)
     {
         bool changed = false;
-        Dictionary<IXdmNode, IXsdType> types = run.NodeTypes;
-        for (int i = 0; i < cloned.Clones .Count; i++)
+        Dictionary<IXdmNode, IXsdType>? types = run.NodeTypes;
+        for (int i = 0; i < cloned.Clones.Count; i++)
         {
-            IXdmNode orig = cloned.Originals .Get(i);
+            IXdmNode orig = cloned.Originals [i];
             if (!orig.IsElement || orig.ChildCount == 0)
                 continue;
-            if (!(types.Get(cloned.Clones .Get(i)) is XsdComplexType ct) ||
+            if (!(types!.GetValueOrDefault(cloned.Clones [i]) is XsdComplexType ct) ||
                 ct.kind != XsdContentKind.ElementOnly)
                 continue;
-            foreach (var child in orig.AllChildren)
-                if (child.IsText && IsXmlWhitespace(child.Value))
+            foreach (var child in orig.GetAllChildren())
+                if (child.IsText && IsXmlWhitespace(child.Value!))
                 {
                     orig.RemoveChild(child);
                     changed = true;
@@ -513,7 +513,7 @@ sealed class XsdBridge : IXdmSchemaSet
         // Schema location hints are never followed: the component set of an XSLT
         // host is fixed by xsl:import-schema. Their position still matters (XSD
         // 1.0 section 4.3.2).
-        XsdError lateHint = XsdInstanceValidator.CheckLateHints(this.schema, element);
+        XsdError? lateHint = XsdInstanceValidator.CheckLateHints(this.schema, element);
         if (lateHint != null)
             throw new XdmValidationException(lateHint.ToString(), new XsdInvalidException(lateHint));
         Cloned cloned = CloneForValidation(element);
@@ -534,7 +534,7 @@ sealed class XsdBridge : IXdmSchemaSet
         }
         catch (XsdInvalidException ex)
         {
-            throw new XdmValidationException(ex.Error .ToString(), ex, ex.Error .Code .StartsWith("cvc-id.", StringComparison.Ordinal));
+            throw new XdmValidationException(ex.Error.ToString(), ex, ex.Error.Code.StartsWith("cvc-id.", StringComparison.Ordinal));
         }
         catch (XsdUnsupportedException ex)
         {
@@ -560,7 +560,7 @@ sealed class XsdBridge : IXdmSchemaSet
     /// </summary>
     public void ValidateElement(IXdmNode element, IXdmTypeDefinition? type, bool documentLevel)
     {
-        IXsdType xsdType = null;
+        IXsdType? xsdType = null;
         if (type != null)
         {
             if (!(type is XsdTypeDefinition def))
@@ -574,7 +574,7 @@ sealed class XsdBridge : IXdmSchemaSet
         }
         catch (XdmValidationException ex)
         {
-            throw new XdmValidationException("Element " + element.Name .EQName + " is not valid: " + ex.Message, ex, ex.IsDocumentConstraint);
+            throw new XdmValidationException("Element " + element.Name!.EQName + " is not valid: " + ex.Message, ex, ex.IsDocumentConstraint);
         }
     }
 
@@ -594,7 +594,7 @@ sealed class XsdBridge : IXdmSchemaSet
     {
         if (!document.IsDocument)
             throw new ArgumentException("Not a document node");
-        IXdmNode root = XsdNodes.RootElement(document);
+        IXdmNode? root = XsdNodes.RootElement(document);
         if (root == null)
             throw new ArgumentException("The document has no document element");
         try

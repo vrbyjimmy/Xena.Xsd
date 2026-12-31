@@ -20,14 +20,14 @@ public sealed class XsdElementView : IXsdTermView
     public XsdName Name => this.decl.name;
 
     /// <summary>Get the documentation of the declaration.</summary>
-    public List<XsdDocumentation> Documentation => this.decl.docs.Clone;
+    public List<XsdDocumentation> Documentation => this.decl.docs.Clone();
 
     /// <summary>Get the declared type.</summary>
     public IXsdTypeDefinitionView Type
     {
         get
         {
-            IXsdTypeDefinitionView ret = this.view.TypeDef(this.decl.type);
+            IXsdTypeDefinitionView? ret = this.view.TypeDef(this.decl.type);
             return ret != null ? ret : this.view.AnyTypeView();
         }
     }

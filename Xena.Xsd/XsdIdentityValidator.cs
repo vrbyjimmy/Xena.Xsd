@@ -23,12 +23,12 @@ sealed class XsdIdentityValidator
     private const int MaxDepth = 64;
     // The key prefix of each primitive type ("STRING:"), by ordinal, so that it is
     // not concatenated again for every field value
-    private static readonly string[] PrimPrefixes = new string[AtomicType.Values .Length];
+    private static readonly string[] PrimPrefixes = new string[Enum.GetValues<AtomicType>().Length];
 
     static XsdIdentityValidator()
     {
-        foreach (var e in AtomicType.Values)
-            PrimPrefixes[(int)e] = e.Name + ":";
+        foreach (var e in Enum.GetValues<AtomicType>())
+            PrimPrefixes[(int)e] = e.ToString() + ":";
     }
 
     private static readonly XsdIdentityValidator Instance = new XsdIdentityValidator();
@@ -49,9 +49,9 @@ sealed class XsdIdentityValidator
             return this.tuples.Contains(tuple);
         }
 
-        internal bool Add(string tuple)
+        internal bool Add(string? tuple)
         {
-            return this.tuples.Add(tuple);
+            return this.tuples.Add(tuple!);
         }
 
 
@@ -117,11 +117,11 @@ sealed class XsdIdentityValidator
             IXdmNode element = owner.Element;
             if (!(run.ElementTypeOf(element) is XsdComplexType ct) || !run.IsICNodeVisible(element))
                 continue;
-            foreach (var use in run.Schema .EffectiveAttrs(ct).Uses())
+            foreach (var use in run.Schema.EffectiveAttrs(ct).Uses)
             {
                 if (use.prohibited || !(use.hasDefault || use.hasFixed))
                     continue;
-                XsdName name = use.decl.name;
+                XsdName name = use.decl!.name;
                 if (!owner.MatchesName(name) || element.GetAttribute(name.Space, name.Local) != null)
                     continue;
                 bool seen = false;
@@ -144,25 +144,25 @@ sealed class XsdIdentityValidator
     /// </summary>
     private static void FieldTypeOK(XsdValidationRun run, IXdmNode node)
     {
-        IXdmNode owner = node.IsAttribute ? node.Parent : node;
+        IXdmNode? owner = node.IsAttribute ? node.Parent : node;
         if (owner == null || !owner.IsElement)
             return;
-        IXsdType type = run.ElementTypeOf(owner);
+        IXsdType? type = run.ElementTypeOf(owner);
         if (node.IsAttribute)
         {
             if (!(type is XsdComplexType ct))
                 return; // conservative: owner's type unknown or simple
                     XsdName name = XsdInstanceValidator.NameOf(node);
-            foreach (var use in run.Schema .EffectiveAttrs(ct).Uses())
-                if (use.decl.name.Equals(name))
+            foreach (var use in run.Schema.EffectiveAttrs(ct).Uses)
+                if (use.decl!.name.Equals(name))
                     return; // declared attribute - always simple-typed
-                        if (run.Schema .attributes.ContainsKey(name))
+                        if (run.Schema.attributes.ContainsKey(name))
                 return; // matched via a wildcard, assessed against its global decl
                     if (XsdConstants.NsXsi.Equals(name.Space) || XsdConstants.NsXml.Equals(name.Space))
                 return;
             throw XsdCompiler.Invalid("cvc-identity-constraint.3", "field selects attribute " + name + ", which has no declaration");
         }
-        if (type is XsdComplexType ct && XsdComponentParser.SimpleContentType(ct) == null)
+        if (type is XsdComplexType ct2 && XsdComponentParser.SimpleContentType(ct2) == null)
             throw XsdCompiler.Invalid("cvc-identity-constraint.3", "field selects element " +
                 XsdInstanceValidator.NameOf(owner) +
                 ", whose type has no simple content");
@@ -179,10 +179,10 @@ sealed class XsdIdentityValidator
     /// </summary>
     private static XsdSimpleType? DeclaredTypeOf(XsdValidationRun run, IXdmNode node)
     {
-        IXdmNode owner = node.IsAttribute ? node.Parent : node;
+        IXdmNode? owner = node.IsAttribute ? node.Parent : node;
         if (owner == null || !owner.IsElement)
             return null;
-        IXsdType type = run.ElementTypeOf(owner);
+        IXsdType? type = run.ElementTypeOf(owner);
         if (type == null)
             return null;
         if (node.IsAttribute)
@@ -190,15 +190,15 @@ sealed class XsdIdentityValidator
             if (!(type is XsdComplexType ct))
                 return null;
             XsdName name = XsdInstanceValidator.NameOf(node);
-            XsdEffectiveAttributes attrs = run.Schema .EffectiveAttrs(ct);
-            foreach (var use in attrs.Uses())
-                if (use.decl.name.Equals(name))
+            XsdEffectiveAttributes attrs = run.Schema.EffectiveAttrs(ct);
+            foreach (var use in attrs.Uses)
+                if (use.decl!.name.Equals(name))
                     return use.decl.type;
             // An attribute taken by a strict or lax wildcard is assessed against its
             // global declaration, so its key value is a value of that type (XSD 1.1
             // section 3.11.4): 1 and 01 of an xs:int are one key
-            XsdWildcard wc = attrs.Wildcard();
-            XsdAttributeDecl global = run.Schema .attributes.Get(name);
+            XsdWildcard? wc = attrs.Wildcard;
+            XsdAttributeDecl? global = run.Schema.attributes.Get(name);
             if (global != null &&
                 wc != null &&
                 !XsdWildcard.ProcessSkip.Equals(wc.process) &&
@@ -254,11 +254,11 @@ sealed class XsdIdentityValidator
             // Section 3.3.8: the time value space maps 24:00:00 to 00:00:00 of the
             // same (arbitrary) reference date - normalise before casting so the
             // dummy date does not roll over
-            string trimmed = value.Strip();
+            string trimmed = JavaText.Strip(value);
             if (trimmed.StartsWith("24:", StringComparison.Ordinal))
                 value = "00:" + trimmed[3..];
         }
-        XdmAtomic atomic = XsdValueCompare.CastOrNull(value, prim);
+        XdmAtomic? atomic = XsdValueCompare.CastOrNull(value, prim);
         if (atomic == null)
             return null;
         if (IsDateTimePrim(prim))
@@ -272,7 +272,7 @@ sealed class XsdIdentityValidator
         }
         // The two zeros of xs:float and xs:double are equal (Datatypes 1.1
         // section 3.3.5; identical in 1.0)
-        if ((prim == AtomicType.Double || prim == AtomicType.Float) && atomic.AsDouble == 0)
+        if ((prim == AtomicType.Double || prim == AtomicType.Float) && atomic.GetAsDouble() == 0)
             return prefix + "0";
         return prefix + atomic.Lexical;
     }
@@ -280,7 +280,7 @@ sealed class XsdIdentityValidator
     /// <summary>go-xslt <code>nodeStringValue</code>.</summary>
     private static string NodeStringValue(IXdmNode node)
     {
-        return node.IsAttribute ? node.Value : node.StringValue;
+        return (node.IsAttribute ? node.Value : node.StringValue)!;
     }
 
     /// <summary>
@@ -306,35 +306,35 @@ sealed class XsdIdentityValidator
             return raw;
         switch (type.variety)
         {
-            case Atomic:
+            case XsdVariety.Atomic:
             {
-                string canon = CanonAtomic(type, scope, raw);
+                string? canon = CanonAtomic(type, scope, raw);
                 if (canon != null)
                     return canon;
                 break;
             }
-            case List:
+            case XsdVariety.List:
             {
                 if (type.item == null)
                     break;
                 List<string> items = XsdLexHelper.XmlFields(raw);
                 // A list of length one equals its item (Datatypes 1.1 section 2.2.2)
                 if (items.Count == 1)
-                    return FieldKeyValueRecursive(type.item, scope, items.FirstOrNull, version, depth + 1);
+                    return FieldKeyValueRecursive(type.item, scope, items.FirstOrNull()!, version, depth + 1);
                 // The empty list is the separator alone
-                if (items.IsEmpty)
+                if (items.Count == 0)
                     return ListSep;
                 StringBuilder sb = new StringBuilder();
                 foreach (var item in items)
                     sb.Append(ListSep).Append(FieldKeyValueRecursive(type.item, scope, item, version, depth + 1));
                 return sb.ToString();
             }
-            case Union:
+            case XsdVariety.Union:
             {
                 // The value of a union is that of the first member that accepts it
                 // (Datatypes 1.1 section 2.4.1.3), read with that member's whiteSpace
                 IXdmNode at = scope.IsAttribute && scope.Parent != null ? scope.Parent : scope;
-                XsdSimpleType member = XsdTypeDefinition.AcceptingMember(type, value, at, version);
+                XsdSimpleType? member = XsdTypeDefinition.AcceptingMember(type, value, at, version);
                 if (member != null)
                     return FieldKeyValueRecursive(member, scope, value, version, depth + 1);
                 break;
@@ -351,7 +351,7 @@ sealed class XsdIdentityValidator
     /// </summary>
     private static string FieldKeyValue(XsdValidationRun run, XsdSimpleType? type, IXdmNode scope, string value)
     {
-        return FieldKeyValueRecursive(type, scope, value, run.Schema .version, 0);
+        return FieldKeyValueRecursive(type, scope, value, run.Schema.version, 0);
     }
 
     /// <summary>
@@ -371,7 +371,7 @@ sealed class XsdIdentityValidator
             XsdInstanceValidator.HasValueConstraintContent(node) ||
             XsdInstanceValidator.IsNilled(node))
             return null;
-        XsdElementDecl decl = run.ElementDeclOf(node);
+        XsdElementDecl? decl = run.ElementDeclOf(node);
         if (decl == null || !(decl.hasFixed || decl.hasDefault))
             return null;
         string value = decl.hasFixed ? decl.@fixed : decl.@default;
@@ -388,7 +388,7 @@ sealed class XsdIdentityValidator
     {
         if (!node.IsElement || !XsdInstanceValidator.IsNilled(node))
             return false;
-        XsdElementDecl decl = run.ElementDeclOf(node);
+        XsdElementDecl? decl = run.ElementDeclOf(node);
         return decl != null && decl.nillable;
     }
 
@@ -402,7 +402,7 @@ sealed class XsdIdentityValidator
             return true;
         List<XsdParticle> stack = new();
         stack.Add(particle);
-        while (stack.IsNotEmpty)
+        while (stack.Count != 0)
         {
             XsdParticle p = stack.RemoveLast();
             if (p.term is XsdElementDecl decl)
@@ -412,7 +412,7 @@ sealed class XsdIdentityValidator
             }
             else
                 if (p.term is XsdModelGroup mg)
-                    stack.AddAll(mg.particles);
+                    stack.AddRange(mg.particles);
         }
         return true;
     }
@@ -433,11 +433,11 @@ sealed class XsdIdentityValidator
     {
         if (!node.IsElement)
             return false;
-        XsdElementDecl decl = run.ElementDeclOf(node);
+        XsdElementDecl? decl = run.ElementDeclOf(node);
         // Not assessed at all inside a skip wildcard
         if (decl == null || !decl.nillable || !run.IsICNodeVisible(node))
             return false;
-        IXdmNode parent = node.Parent;
+        IXdmNode? parent = node.Parent;
         if (parent == null || !parent.IsElement)
             return true;
         if (run.ElementTypeOf(parent) is XsdComplexType pt)
@@ -459,7 +459,7 @@ sealed class XsdIdentityValidator
                 if (XsdInstanceValidator.MatchesAnyWildcard(model.laxWc, name) ||
                     XsdInstanceValidator.MatchesAnyWildcard(model.strictWc, name))
                 {
-                    XsdElementDecl global = run.Schema .elements.Get(name);
+                    XsdElementDecl? global = run.Schema.elements.Get(name);
                     if (global == null || !global.nillable)
                         return false;
                 }
@@ -514,60 +514,60 @@ sealed class XsdIdentityValidator
         bool keyFlag = "key".Equals(constraint.kind);
         TupleState state = TupleState.Complete;
         // A key's first field on an element with a nillable declaration
-        IXdmNode nillable = null;
+        IXdmNode? nillable = null;
         // The tuple of a single field is its key, more keys are joined with
         // TUPLE_SEP; the builder is created for the second key only
         string first = "";
-        StringBuilder sb = null;
+        StringBuilder? sb = null;
         // Set once a field gives no value: the target is not in the qualified
         // node set, but clause 3 still holds for the remaining fields
         bool missing = false;
         for (int field = 0; field < constraint.fields.Count; field++)
         {
-            XsdIdentityPath fieldPath = constraint.fieldPaths.Get(field);
-            List<IXdmNode> nodes = EvalNodes(constraint.fields.Get(field), fieldPath, target);
+            XsdIdentityPath fieldPath = constraint.fieldPaths[field];
+            List<IXdmNode> nodes = EvalNodes(constraint.fields[field], fieldPath, target);
             // A present attribute is the only node "@a" can select, so the absent
             // ones need no lookup then
             List<DefaultedAttribute> defaulted = fieldPath != null &&
                 fieldPath.IsOwnAttribute &&
-                nodes.IsNotEmpty ? new()
+                nodes.Count != 0 ? new()
                                                                                                                                                                 : AbsentAttrDefaults(run, fieldPath, target);
             if (nodes.Count + defaulted.Count > 1)
                 throw XsdCompiler.Invalid("cvc-identity-constraint.3", "field selects more than one node");
-            if (nodes.IsNotEmpty)
-                FieldTypeOK(run, nodes.FirstOrNull);
+            if (nodes.Count != 0)
+                FieldTypeOK(run, nodes.FirstOrNull()!);
             if (missing)
                 continue;
             string keyText;
-            if (nodes.IsEmpty)
+            if (nodes.Count == 0)
             {
-                if (defaulted.IsEmpty)
+                if (defaulted.Count == 0)
                 {
                     missing = true;
                     continue;
                 }
                 // The supplied value takes the same key form as an explicit one, or
                 // "test" and the defaulted "test" would never collide
-                DefaultedAttribute @default = defaulted.FirstOrNull;
-                XsdAttributeUse use = @default.Use;
+                DefaultedAttribute? @default = defaulted.FirstOrNull();
+                XsdAttributeUse use = @default!.Use;
                 string value = use.hasDefault ? use.@default : use.@fixed;
-                keyText = FieldKeyValue(run, use.decl.type, @default.Owner, value);
+                keyText = FieldKeyValue(run, use.decl!.type, @default.Owner, value);
             }
             else
             {
-                IXdmNode node = nodes.FirstOrNull;
-                if (IsFieldNilled(run, node))
+                IXdmNode? node = nodes.FirstOrNull();
+                if (IsFieldNilled(run, node!))
                 {
                     // The remaining fields are still evaluated: clause 3 holds for each
                     // of them, and one that selects nothing decides in 1.0
                     state = TupleState.Nilled;
                     continue;
                 }
-                if (keyFlag && nillable == null && IsFieldOnNillable(run, node))
+                if (keyFlag && nillable == null && IsFieldOnNillable(run, node!))
                     nillable = node;
-                XsdSimpleType type = DeclaredTypeOf(run, node);
-                string defaultedText = DefaultedContentKey(run, node, type);
-                keyText = defaultedText != null ? defaultedText : FieldKeyValue(run, type, node, NodeStringValue(node));
+                XsdSimpleType? type = DeclaredTypeOf(run, node!);
+                string? defaultedText = DefaultedContentKey(run, node!, type);
+                keyText = defaultedText != null ? defaultedText : FieldKeyValue(run, type, node!, NodeStringValue(node!));
             }
             if (field == 0)
                 first = keyText;
@@ -602,22 +602,22 @@ sealed class XsdIdentityValidator
     /// </summary>
     internal static KeyTable BuildKeyTable(XsdValidationRun run, XsdIdentityConstraint constraint, IXdmNode scope)
     {
-        List<IXdmNode> targets = run.IcFilter(EvalNodes(constraint.selector, constraint.selectorPath, scope));
+        List<IXdmNode> targets = run.IcFilter(EvalNodes(constraint.selector!, constraint.selectorPath, scope));
         KeyTable table = new KeyTable();
         foreach (var target in targets)
         {
             Tuple tuple = TupleFor(run, constraint, target);
-            if (tuple.State() != TupleState.Complete)
+            if (tuple.State != TupleState.Complete)
             {
                 if ("key".Equals(constraint.kind))
                 {
-                    if (tuple.State() == TupleState.Nilled)
+                    if (tuple.State == TupleState.Nilled)
                         throw XsdCompiler.Invalid("cvc-identity-constraint.4.2.3", "key " + constraint.name + ": a field selects a nilled element");
                     throw XsdCompiler.Invalid("cvc-identity-constraint.4.2.1", "key " + constraint.name + ": a field is missing or nilled");
                 }
                 continue; // unique: a tuple without all its values equals no other
             }
-            if (!table.Add(tuple.Serialized))
+            if (!table.Add(tuple.Serialized!))
                 throw XsdCompiler.Invalid("cvc-identity-constraint.4.1", "duplicate key/unique value for " + constraint.name);
         }
         return table;
@@ -647,23 +647,23 @@ sealed class XsdIdentityValidator
         foreach (var host in hosts)
         {
             int length = 0;
-            for (IXdmNode cur = host; cur != null && cur != scope; cur = cur.Parent)
+            for (IXdmNode? cur = host; cur != null && cur != scope; cur = cur.Parent)
                 length++;
             int depth = length;
-            for (IXdmNode cur = host; cur != null && cur != scope && !depths.ContainsKey(cur); cur = cur.Parent)
-                depths.Put(cur, (depth--));
+            for (IXdmNode? cur = host; cur != null && cur != scope && !depths.ContainsKey(cur); cur = cur.Parent)
+                depths[cur] = (depth--);
         }
         List<IXdmNode> nodes = new(depths.KeySet());
-        nodes.Sort((a, b) => int.Compare(depths.Get(b).Value, depths.Get(a).Value));
+        nodes.Sort((a, b) => depths.GetValueOrDefault(b).CompareTo(depths.GetValueOrDefault(a)));
         // The number of children with an entry, per element
         Dictionary<IXdmNode, int[]> counts = new();
         int scopeCount = 0;
         foreach (var node in nodes)
         {
-            int[] count = counts.Get(node);
+            int[]? count = counts.GetValueOrDefault(node);
             if (own.Contains(node) || (count != null && count[0] == 1))
             {
-                IXdmNode parent = node.Parent;
+                IXdmNode? parent = node.Parent;
                 if (parent == scope)
                     scopeCount++;
                 else
@@ -682,22 +682,22 @@ sealed class XsdIdentityValidator
     /// </summary>
     internal static void CheckKeyref(XsdValidationRun run, XsdIdentityConstraint constraint, IXdmNode scope, Dictionary<XsdName, KeyTable> scopes, int firstRecorded)
     {
-        KeyTable @ref = scopes.Get(constraint.refer);
-        List<IXdmNode> targets = run.IcFilter(EvalNodes(constraint.selector, constraint.selectorPath, scope));
+        KeyTable? @ref = scopes.GetValueOrDefault(constraint.refer);
+        List<IXdmNode> targets = run.IcFilter(EvalNodes(constraint.selector!, constraint.selectorPath, scope));
         // The scope elements below with a table holding each key-sequence, built
         // on the first tuple the own table does not hold
-        Dictionary<string, List<IXdmNode>> below = null;
+        Dictionary<string, List<IXdmNode>>? below = null;
         foreach (var target in targets)
         {
             Tuple tuple = TupleFor(run, constraint, target);
-            if (tuple.State() == TupleState.Missing)
+            if (tuple.State == TupleState.Missing)
                 continue;
             // A nilled field (1.0) leaves the target in the qualified node set with
             // a key-sequence that no entry of the table equals
             bool found = false;
-            if (tuple.State() == TupleState.Complete)
+            if (tuple.State == TupleState.Complete)
             {
-                if (@ref != null && @ref.Contains(tuple.Serialized))
+                if (@ref != null && @ref.Contains(tuple.Serialized!))
                     found = true;
                 else
                 {
@@ -706,15 +706,15 @@ sealed class XsdIdentityValidator
                         below = new();
                         foreach (var recorded in run.GetRecordedKeyTables(constraint.refer, firstRecorded))
                             if (recorded.Host != scope)
-                                foreach (var tupleText in recorded.Table .Tuples())
+                                foreach (var tupleText in recorded.Table.Tuples())
                                 {
-                                    List<IXdmNode> hosts = below.ComputeIfAbsent(tupleText, k => new());
+                                    List<IXdmNode> hosts2 = below.ComputeIfAbsent(tupleText, k => new());
                                     // An element validated twice has one table
-                                    if (!hosts.Contains(recorded.Host))
-                                        hosts.Add(recorded.Host);
+                                    if (!hosts2.Contains(recorded.Host))
+                                        hosts2.Add(recorded.Host);
                                 }
                     }
-                    List<IXdmNode> hosts = below.Get(tuple.Serialized);
+                    List<IXdmNode>? hosts = tuple.Serialized == null ? null : below.GetValueOrDefault(tuple.Serialized);
                     found = hosts != null && IsHandedUp(scope, hosts);
                 }
             }

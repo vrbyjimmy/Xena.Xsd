@@ -27,7 +27,7 @@ sealed class XsdSimpleTypeParser
     /// definition is a circular derivation, tolerated only as a union member in
     /// XSD 1.0 (see ._closeUnion).
     /// </summary>
-    private Dictionary<XsdSimpleType, string> open = new();
+    private readonly Dictionary<XsdSimpleType, string> open = new(ReferenceEqualityComparer.Instance);
 
     internal XsdSimpleTypeParser(XsdCompiler compiler)
     {
@@ -117,19 +117,19 @@ sealed class XsdSimpleTypeParser
         switch (name)
         {
             case "whiteSpace":
-                return fs.whiteSpace.IsEmpty ? null : fs.whiteSpace;
+                return fs.whiteSpace.Length == 0 ? null : fs.whiteSpace;
             case "explicitTimezone":
-                return fs.explicitTZ.IsEmpty ? null : fs.explicitTZ;
+                return fs.explicitTZ.Length == 0 ? null : fs.explicitTZ;
             case "length":
-                return fs.hasLength ? Convert.ToString(fs.length) : null;
+                return fs.hasLength ? fs.length.ToString(CultureInfo.InvariantCulture) : null;
             case "minLength":
-                return fs.hasMinLength ? Convert.ToString(fs.minLength) : null;
+                return fs.hasMinLength ? fs.minLength.ToString(CultureInfo.InvariantCulture) : null;
             case "maxLength":
-                return fs.hasMaxLength ? Convert.ToString(fs.maxLength) : null;
+                return fs.hasMaxLength ? fs.maxLength.ToString(CultureInfo.InvariantCulture) : null;
             case "totalDigits":
-                return fs.hasTotalDigits ? Convert.ToString(fs.totalDigits) : null;
+                return fs.hasTotalDigits ? fs.totalDigits.ToString(CultureInfo.InvariantCulture) : null;
             case "fractionDigits":
-                return fs.hasFractionDigits ? Convert.ToString(fs.fractionDigits) : null;
+                return fs.hasFractionDigits ? fs.fractionDigits.ToString(CultureInfo.InvariantCulture) : null;
             case "minInclusive":
                 return fs.hasMinIncl ? fs.minIncl : null;
             case "maxInclusive":
@@ -152,13 +152,13 @@ sealed class XsdSimpleTypeParser
         switch (type)
         {
             case AtomicType.PositiveInteger:
-                return new string[] { "1", null };
+                return new string[] { "1", null! };
             case AtomicType.NonNegativeInteger:
-                return new string[] { "0", null };
+                return new string[] { "0", null! };
             case AtomicType.NegativeInteger:
-                return new string[] { null, "-1" };
+                return new string[] { null!, "-1" };
             case AtomicType.NonPositiveInteger:
-                return new string[] { null, "0" };
+                return new string[] { null!, "0" };
             case AtomicType.Long:
                 return new string[] { "-9223372036854775808", "9223372036854775807" };
             case AtomicType.Int:
@@ -176,7 +176,7 @@ sealed class XsdSimpleTypeParser
             case AtomicType.UnsignedByte:
                 return new string[] { "0", "255" };
             default:
-                return new string[] { null, null };
+                return new string[] { null!, null! };
         }
     }
 
@@ -187,9 +187,9 @@ sealed class XsdSimpleTypeParser
     /// </summary>
     private static bool HoldsList(XsdSimpleType type)
     {
-        HashSet<XsdSimpleType> seen = Collections.NewSetFromMap(new());
-        List<XsdSimpleType> todo = new(type);
-        while (todo.IsNotEmpty)
+        HashSet<XsdSimpleType> seen = new(ReferenceEqualityComparer.Instance);
+        List<XsdSimpleType> todo = [type];
+        while (todo.Count != 0)
         {
             XsdSimpleType cur = todo.RemoveLast();
             if (!seen.Add(cur))
@@ -197,7 +197,7 @@ sealed class XsdSimpleTypeParser
             if (cur.variety == XsdVariety.List)
                 return true;
             if (cur.variety == XsdVariety.Union && cur.members != null)
-                todo.AddAll(cur.members);
+                todo.AddRange(cur.members);
         }
         return false;
     }
@@ -222,7 +222,7 @@ sealed class XsdSimpleTypeParser
         int length = -1;
         int min = -1;
         int max = -1;
-        XsdSimpleType b = type;
+        XsdSimpleType? b = type;
         for (int n = 0; b != null && n < MaxChain; n++)
         {
             XsdFacetSet bf = b.facets;
@@ -238,12 +238,12 @@ sealed class XsdSimpleTypeParser
         }
         if (f.hasLength)
         {
-            b = type.@base;
+            b = type.@base!;
             for (int n = 0; b != null && n < MaxChain; n++)
             {
                 if (b.facets.hasLength && b.facets.length != length)
                     throw XsdCompiler.Invalid("length-valid-restriction", "length " + length + " is not the length " + b.facets.length + " of the base type");
-                b = b.@base;
+                b = b.@base!;
             }
         }
         if (min >= 0 && max >= 0 && min > max)
@@ -287,7 +287,7 @@ sealed class XsdSimpleTypeParser
                 default:
                     continue;
             }
-            string attr = XsdNodes.Attr(facet, "value");
+            string? attr = XsdNodes.Attr(facet, "value");
             string value = attr == null ? "" : attr;
             try
             {
@@ -295,7 +295,7 @@ sealed class XsdSimpleTypeParser
             }
             catch (XsdInvalidException ex)
             {
-                string code = ex.Error .Code;
+                string code = ex.Error.Code;
                 bool boundError = "cvc-minInclusive-valid".Equals(code) ||
                     "cvc-maxInclusive-valid".Equals(code) ||
                     "cvc-minExclusive-valid".Equals(code) ||
@@ -305,7 +305,7 @@ sealed class XsdSimpleTypeParser
                         " value " +
                         XsdLexHelper.Quote(value) +
                         " is not a value of the base type: " +
-                        ex.Error .Message);
+                        ex.Error.Message);
             }
         }
     }
@@ -323,7 +323,7 @@ sealed class XsdSimpleTypeParser
         int baseMinLen = -1;
         int baseTotal = -1;
         int baseFrac = -1;
-        XsdSimpleType b = type.@base;
+        XsdSimpleType? b = type.@base;
         for (int n = 0; b != null && n < MaxChain; n++)
         {
             XsdFacetSet bf = b.facets;
@@ -360,7 +360,7 @@ sealed class XsdSimpleTypeParser
             throw XsdCompiler.Invalid("", "totalDigits exceeds the base totalDigits");
         if (f.hasFractionDigits && baseFrac >= 0 && f.fractionDigits > baseFrac)
             throw XsdCompiler.Invalid("", "fractionDigits exceeds the base fractionDigits");
-        if (!f.whiteSpace.IsEmpty)
+        if (f.whiteSpace.Length != 0)
         {
             // The base's effective whiteSpace: from the base chain, or the builtin's
             // own default for a direct builtin restriction
@@ -379,11 +379,11 @@ sealed class XsdSimpleTypeParser
         string bLo = "";
         bool bHiExcl = false;
         bool bLoExcl = false;
-        b = type.@base;
+        b = type.@base!;
         for (int n = 0; b != null && n < MaxChain; n++)
         {
             XsdFacetSet bf = b.facets;
-            if (bHi.IsEmpty)
+            if (bHi.Length == 0)
             {
                 if (bf.hasMaxIncl)
                 {
@@ -397,7 +397,7 @@ sealed class XsdSimpleTypeParser
                         bHiExcl = true;
                     }
             }
-            if (bLo.IsEmpty)
+            if (bLo.Length == 0)
             {
                 if (bf.hasMinIncl)
                 {
@@ -434,7 +434,7 @@ sealed class XsdSimpleTypeParser
             dLoExcl = true;
             dHasLo = true;
         }
-        if (dHasHi && !bHi.IsEmpty)
+        if (dHasHi && bHi.Length != 0)
         {
             int? cmp = XsdValueCompare.CompareLexical(dHi, bHi, prim);
             if (cmp != null)
@@ -447,7 +447,7 @@ sealed class XsdSimpleTypeParser
                         XsdLexHelper.Quote(bHi));
             }
         }
-        if (dHasLo && !bLo.IsEmpty)
+        if (dHasLo && bLo.Length != 0)
         {
             int? cmp = XsdValueCompare.CompareLexical(dLo, bLo, prim);
             if (cmp != null)
@@ -462,7 +462,7 @@ sealed class XsdSimpleTypeParser
         }
         // Cross-direction: a derived upper bound below the base's lower bound (or
         // vice versa) yields an empty value space
-        if (dHasHi && !bLo.IsEmpty)
+        if (dHasHi && bLo.Length != 0)
         {
             int? cmp = XsdValueCompare.CompareLexical(dHi, bLo, prim);
             if (cmp != null)
@@ -475,7 +475,7 @@ sealed class XsdSimpleTypeParser
                         XsdLexHelper.Quote(bLo));
             }
         }
-        if (dHasLo && !bHi.IsEmpty)
+        if (dHasLo && bHi.Length != 0)
         {
             int? cmp = XsdValueCompare.CompareLexical(dLo, bHi, prim);
             if (cmp != null)
@@ -519,13 +519,13 @@ sealed class XsdSimpleTypeParser
         }
         // explicitTimezone Valid Restriction: a base required/prohibited pins the
         // value; the nearest base declaration wins
-        if (!f.explicitTZ.IsEmpty)
+        if (f.explicitTZ.Length != 0)
         {
-            b = type.@base;
+            b = type.@base!;
             for (int n = 0; b != null && n < MaxChain; n++)
             {
                 string bz = b.facets.explicitTZ;
-                if (!bz.IsEmpty)
+                if (bz.Length != 0)
                 {
                     if (("required".Equals(bz) || "prohibited".Equals(bz)) && !f.explicitTZ.Equals(bz))
                         throw XsdCompiler.Invalid("", "explicitTimezone " +
@@ -539,13 +539,13 @@ sealed class XsdSimpleTypeParser
         }
         // Fixed-facet preservation: a facet declared fixed anywhere in the base
         // chain may not take a different value
-        b = type.@base;
+        b = type.@base!;
         for (int n = 0; b != null && n < MaxChain; n++)
         {
             foreach (var name in b.facets.@fixed)
             {
-                string bv = ScalarFacet(b.facets, name);
-                string dv = ScalarFacet(f, name);
+                string? bv = ScalarFacet(b.facets, name);
+                string? dv = ScalarFacet(f, name);
                 if (bv != null && dv != null && !dv.Equals(bv))
                 {
                     // Datatypes 1.1 sections 4.3.7 to 4.3.10: a bound is a value, so a
@@ -590,7 +590,7 @@ sealed class XsdSimpleTypeParser
         }
         if (type.variety != XsdVariety.Atomic || type.ResolvePrim() != AtomicType.Notation)
             return;
-        XsdSimpleType s = type;
+        XsdSimpleType? s = type;
         for (int n = 0; s != null && n < MaxChain; n++)
         {
             if (s.facets.hasEnum)
@@ -600,10 +600,10 @@ sealed class XsdSimpleTypeParser
                 List<string> enums = s.facets.enumeration;
                 for (int i = 0; i < enums.Count; i++)
                 {
-                    string qName = i < s.facets.enumQName.Count ? s.facets.enumQName.Get(i) : "";
+                    string qName = i < s.facets.enumQName.Count ? s.facets.enumQName[i] : "";
                     if (!this.c.notations.Contains(qName))
                         throw XsdCompiler.Invalid("enumeration-valid-notation", "enumeration value " +
-                            XsdLexHelper.Quote(enums.Get(i)) +
+                            XsdLexHelper.Quote(enums[i]) +
                             " does not name a declared notation");
                 }
                 return;
@@ -621,12 +621,12 @@ sealed class XsdSimpleTypeParser
     /// </summary>
     private static bool UnionReaches(IEnumerable<XsdSimpleType> members, XsdSimpleType target, XsdSimpleType start)
     {
-        HashSet<XsdSimpleType> seen = Collections.NewSetFromMap(new());
+        HashSet<XsdSimpleType> seen = new(ReferenceEqualityComparer.Instance);
         seen.Add(start);
         Stack<XsdSimpleType> todo = new();
         foreach (var member in members)
             todo.Push(member);
-        while (!todo.IsEmpty)
+        while (todo.Count != 0)
         {
             XsdSimpleType member = todo.Pop();
             if (member == target)
@@ -656,24 +656,24 @@ sealed class XsdSimpleTypeParser
         if (this.c.IsXsd11)
             throw Circular();
         List<XsdSimpleType> members = new();
-        HashSet<XsdSimpleType> seen = Collections.NewSetFromMap(new());
+        HashSet<XsdSimpleType> seen = new(ReferenceEqualityComparer.Instance);
         seen.Add(type);
         // Depth-first in member order without recursion
         Stack<IEnumerator<XsdSimpleType>> stack = new();
-        stack.Push(type.members.Iterator());
-        while (!stack.IsEmpty)
+        stack.Push(((IEnumerable<XsdSimpleType>)type.members).GetEnumerator());
+        while (stack.Count != 0)
         {
             IEnumerator<XsdSimpleType> it = stack.Peek();
-            if (!it.HasNext)
+            if (!it.MoveNext())
             {
                 stack.Pop();
                 continue;
             }
-            XsdSimpleType member = it.Next();
+            XsdSimpleType member = it.Current;
             if (member == null || !seen.Add(member))
                 continue;
             if (UnionReaches(member.members, type, member))
-                stack.Push(member.members.Iterator());
+                stack.Push(((IEnumerable<XsdSimpleType>)member.members).GetEnumerator());
             else
                 members.Add(member);
         }
@@ -700,7 +700,7 @@ sealed class XsdSimpleTypeParser
     private void ParseRestriction(XsdSimpleType type, IXdmNode restriction)
     {
         type.variety = XsdVariety.Atomic;
-        string baseRef = XsdNodes.Attr(restriction, "base");
+        string? baseRef = XsdNodes.Attr(restriction, "base");
         if (baseRef != null)
         {
             XsdSimpleType @base = this.c.ResolveSimpleType(restriction, baseRef);
@@ -711,7 +711,7 @@ sealed class XsdSimpleTypeParser
         }
         else
         {
-            IXdmNode inline = XsdNodes.FirstXSChild(restriction, "simpleType");
+            IXdmNode? inline = XsdNodes.FirstXSChild(restriction, "simpleType");
             if (inline == null)
                 throw XsdCompiler.Invalid("", "restriction without a base");
             XsdSimpleType @base = new XsdSimpleType();
@@ -738,11 +738,11 @@ sealed class XsdSimpleTypeParser
         if (!type.baseBuiltin && type.@base != null)
             switch (type.@base.variety)
             {
-                case List:
+                case XsdVariety.List:
                     type.variety = XsdVariety.List;
                     type.item = type.@base.item;
                     break;
-                case Union:
+                case XsdVariety.Union:
                     type.variety = XsdVariety.Union;
                     type.members = type.@base.members;
                     // The inline base union(aType, ...) of a type still being parsed
@@ -762,7 +762,7 @@ sealed class XsdSimpleTypeParser
                 ws = type.@base.EffectiveWhiteSpace();
             List<string> enums = type.facets.enumeration;
             for (int i = 0; i < enums.Count; i++)
-                enums.Set(i, XsdWhiteSpace.Apply(ws, enums.Get(i)));
+                enums.Set(i, XsdWhiteSpace.Apply(ws, enums[i]));
         }
         CheckFacetConsistency(type, this.c.version);
         CheckFacetLiterals(type, restriction, this.c.version);
@@ -781,28 +781,28 @@ sealed class XsdSimpleTypeParser
     private void ParseList(XsdSimpleType type, IXdmNode list)
     {
         type.variety = XsdVariety.List;
-        string itemRef = XsdNodes.Attr(list, "itemType");
+        string? itemRef = XsdNodes.Attr(list, "itemType");
         if (itemRef != null)
         {
             IXsdType resolved = this.c.ResolveTypeTolerant(list, itemRef);
-            if (!(resolved is XsdSimpleType item))
+            if (!(resolved is XsdSimpleType item2))
                 throw XsdCompiler.Invalid("", "expected a simple type, got complex " + itemRef);
-            if (item != XsdSimpleType.Absent)
+            if (item2 != XsdSimpleType.Absent)
             {
-                if (this.open.ContainsKey(item))
+                if (this.open.ContainsKey(item2))
                     throw Circular();
-                CheckNotationUsable(item);
-                CheckSimpleFinal(item, XsdDerivation.List);
-                if (HoldsList(item))
+                CheckNotationUsable(item2);
+                CheckSimpleFinal(item2, XsdDerivation.List);
+                if (HoldsList(item2))
                     throw XsdCompiler.Invalid("cos-list-of-atomic", "a list's item type must be atomic or a union (not a list)");
-                // Nor is an ur-type a legal item type (1.1)
-                if (this.c.IsXsd11 && item.IsURType)
+                // Nor is an ur-type a legal item2 type (1.1)
+                if (this.c.IsXsd11 && item2.IsURType)
                     throw XsdCompiler.Invalid("cos-list-of-atomic", "an ur-type is not a valid list item type");
             }
-            type.item = item;
+            type.item = item2;
             return;
         }
-        IXdmNode inline = XsdNodes.FirstXSChild(list, "simpleType");
+        IXdmNode? inline = XsdNodes.FirstXSChild(list, "simpleType");
         if (inline == null)
             throw XsdCompiler.Invalid("", "list without an item type");
         XsdSimpleType item = new XsdSimpleType();
@@ -826,7 +826,7 @@ sealed class XsdSimpleTypeParser
     private void ParseUnion(XsdSimpleType type, IXdmNode union)
     {
         type.variety = XsdVariety.Union;
-        string memberTypes = XsdNodes.Attr(union, "memberTypes");
+        string? memberTypes = XsdNodes.Attr(union, "memberTypes");
         if (memberTypes != null)
             foreach (string @ref in XsdLexHelper.XmlFields(memberTypes))
             {
@@ -838,7 +838,7 @@ sealed class XsdSimpleTypeParser
                 // A member still being parsed is an enclosing type: through a
                 // restriction or list that is a circular derivation; a pure-union
                 // cycle is cos-no-circular-unions in 1.1 and _closeUnion's in 1.0
-                string openKind = this.open.Get(member);
+                string? openKind = this.open.GetValueOrDefault(member);
                 if (openKind != null && (!"union".Equals(openKind) || this.c.IsXsd11))
                     throw Circular();
                 // XSD 1.1: the ur-types may not be union members
@@ -856,7 +856,7 @@ sealed class XsdSimpleTypeParser
                 ParseSimpleTypeInto(member, child);
                 type.members.Add(member);
             }
-        if (type.members.IsEmpty)
+        if (type.members.Count == 0)
             throw XsdCompiler.Invalid("", "union without members");
         CloseUnion(type);
     }
@@ -881,7 +881,7 @@ sealed class XsdSimpleTypeParser
             @base.@base == null &&
                 @base.name.IsZero &&
                 !@base.facets.Any() &&
-                    @base.assertions.IsEmpty &&
+                    @base.assertions.Count == 0 &&
                 @base.variety == XsdVariety.Atomic)
         {
             type.baseBuiltin = true;
@@ -898,7 +898,7 @@ sealed class XsdSimpleTypeParser
     /// </summary>
     internal void CheckNotationUsable(XsdSimpleType? type)
     {
-        CheckNotationUsableImpl(type, 0, Collections.NewSetFromMap(new()));
+        CheckNotationUsableImpl(type, 0, new(ReferenceEqualityComparer.Instance));
     }
 
     /// <summary>
@@ -925,7 +925,7 @@ sealed class XsdSimpleTypeParser
         XsdFacetSet facets = type.facets;
         // The namespaces in scope at the restriction, for the enumeration entries
         // that declare none themselves; created with the first entry
-        IXdmNode restrictionScope = null;
+        IXdmNode? restrictionScope = null;
         foreach (var f in XsdNodes.Children(restriction))
         {
             if (!XsdNodes.IsXSElement(f))
@@ -1061,7 +1061,7 @@ sealed class XsdSimpleTypeParser
                     throw XsdCompiler.Invalid("", "unknown facet xs:" + local);
             }
             // A facet declared fixed="true" pins its value for every further step
-            string @fixed = XsdNodes.Attr(f, "fixed");
+            string? @fixed = XsdNodes.Attr(f, "fixed");
             if (@fixed != null)
             {
                 string fix = XsdWhiteSpace.CollapseText(@fixed);
@@ -1069,7 +1069,7 @@ sealed class XsdSimpleTypeParser
                     facets.@fixed.Add(local);
             }
         }
-        if (patternGroup.IsNotEmpty)
+        if (patternGroup.Count != 0)
         {
             facets.patterns = new();
             facets.patterns.Add(patternGroup);
@@ -1093,30 +1093,30 @@ sealed class XsdSimpleTypeParser
             CheckSimpleTypeStructure(node);
             type.declared = true;
             type.docs = this.c.DocsOf(node);
-            string final = XsdNodes.Attr(node, "final");
+            string? final = XsdNodes.Attr(node, "final");
             if (final != null)
                 type.final = XsdDerivation.ParseBlockSet(final);
             else
-                if (!this.c.finalDefault.IsEmpty)
+                if (this.c.finalDefault.Length != 0)
                     type.final = XsdDerivation.ParseBlockSet(this.c.finalDefault);
-            IXdmNode restriction = XsdNodes.FirstXSChild(node, "restriction");
+            IXdmNode? restriction = XsdNodes.FirstXSChild(node, "restriction");
             if (restriction != null)
             {
-                this.open.Put(type, "restriction");
+                this.open[type] = "restriction";
                 ParseRestriction(type, restriction);
                 return;
             }
-            IXdmNode list = XsdNodes.FirstXSChild(node, "list");
+            IXdmNode? list = XsdNodes.FirstXSChild(node, "list");
             if (list != null)
             {
-                this.open.Put(type, "list");
+                this.open[type] = "list";
                 ParseList(type, list);
                 return;
             }
-            IXdmNode union = XsdNodes.FirstXSChild(node, "union");
+            IXdmNode? union = XsdNodes.FirstXSChild(node, "union");
             if (union != null)
             {
-                this.open.Put(type, "union");
+                this.open[type] = "union";
                 ParseUnion(type, union);
                 return;
             }

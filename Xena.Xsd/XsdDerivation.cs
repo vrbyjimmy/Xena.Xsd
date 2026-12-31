@@ -47,7 +47,7 @@ sealed class XsdDerivation
     {
         if (depth > MaxUnionDepth)
             return false;
-        XsdSimpleType s = type;
+        XsdSimpleType? s = type;
         for (int n = 0; s != null && n < MaxChain; n++)
         {
             if (s == @base || (!s.name.IsZero && s.name.Equals(@base.name)))
@@ -90,10 +90,10 @@ sealed class XsdDerivation
         if (type == null || @base == null)
             return false;
         if (@base == AtomicType.Numeric)
-            return type.IsNumeric;
+            return type.Value.IsNumeric;
         if (@base == AtomicType.Error)
             return false;
-        return type.IsDerivedFrom(@base);
+        return type.Value.IsDerivedFrom(@base.Value);
     }
 
     /// <summary>
@@ -105,7 +105,7 @@ sealed class XsdDerivation
         HashSet<string> ret = new();
         foreach (var token in XsdWhiteSpace.CollapseText(value).Split(" "))
         {
-            if (token.IsEmpty)
+            if (token.Length == 0)
                 continue;
             if ("#all".Equals(token))
             {
@@ -180,7 +180,7 @@ sealed class XsdDerivation
             if (type is XsdSimpleType sType)
                 return SimpleDerivesFromMode(sType, sBase, unionSubst);
         }
-        IXsdType cur = type;
+        IXsdType? cur = type;
         for (int i = 0; cur != null && i < MaxChain; i++)
         {
             if (TypeIdentityEqual(cur, @base))
@@ -218,14 +218,14 @@ sealed class XsdDerivation
     {
         bool anyTypeBase = @base is XsdComplexType cb && cb.IsAnyType;
         HashSet<string> methods = new();
-        IXsdType cur = type;
+        IXsdType? cur = type;
         for (int i = 0; cur != null && i < MaxChain; i++)
         {
             if (TypeIdentityEqual(cur, @base))
                 return methods;
             if (cur is XsdComplexType c)
             {
-                if (!c.derivation.IsEmpty)
+                if (c.derivation.Length != 0)
                 {
                     methods.Add(c.derivation);
                     cur = c.baseType;
@@ -252,12 +252,12 @@ sealed class XsdDerivation
                     else
                     {
                         // The user chain bottomed out on a built-in base
-                        if (@base is XsdSimpleType bs &&
-                            bs.@base == null &&
-                            bs.baseBuiltin &&
-                            bs.name.IsZero &&
+                        if (@base is XsdSimpleType bs2 &&
+                            bs2.@base == null &&
+                            bs2.baseBuiltin &&
+                            bs2.name.IsZero &&
                             s.baseBuiltin &&
-                            AtomDerivesFrom(s.prim, bs.prim))
+                            AtomDerivesFrom(s.prim, bs2.prim))
                             return methods;
                         // A simple-type root's ultimate base is xs:anySimpleType -> xs:anyType
                         if (anyTypeBase)

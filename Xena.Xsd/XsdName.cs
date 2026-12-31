@@ -14,7 +14,7 @@ public sealed record XsdName(string Space, string Local)
     public static readonly XsdName None = new XsdName("", "");
 
     /// <summary>Check whether this is the empty name.</summary>
-    public bool IsZero => Space.IsEmpty && Local.IsEmpty;
+    public bool IsZero => Space.Length == 0 && Local.Length == 0;
 
     /// <summary>Create an expanded name from an XDM name.</summary>
     public static XsdName Of(XdmQName name)
@@ -25,6 +25,6 @@ public sealed record XsdName(string Space, string Local)
 
     public override string ToString()
     {
-        return Space.IsEmpty ? Local : "{" + Space + "}" + Local;
+        return Space.Length == 0 ? Local : "{" + Space + "}" + Local;
     }
 }

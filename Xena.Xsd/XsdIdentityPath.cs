@@ -38,9 +38,9 @@ sealed class XsdIdentityPath
     /// </summary>
     internal sealed class Step
     {
-        private readonly StepKind kind;
-        private readonly string namespaceUri;
-        private readonly string localName;
+        internal readonly StepKind kind;
+        internal readonly string? namespaceUri;
+        internal readonly string? localName;
 
         internal Step(StepKind kind, string? namespaceUri, string? localName)
         {
@@ -51,7 +51,7 @@ sealed class XsdIdentityPath
 
         internal bool MatchesName(IXdmNode node)
         {
-            XdmQName name = node.Name;
+            XdmQName? name = node.Name;
             if (name == null)
                 return false;
             if (this.namespaceUri != null && !this.namespaceUri.Equals(name.NamespaceUri))
@@ -94,25 +94,25 @@ sealed class XsdIdentityPath
     /// <summary>One alternative of the union: an optional <code>.//</code> and its steps.</summary>
     private sealed class Alternative
     {
-        private readonly bool descendant;
-        private readonly List<Step> steps;
-        private readonly bool ordered;
+        internal readonly bool descendant;
+        internal readonly List<Step> steps;
+        internal readonly bool ordered;
         /// <summary>
         /// For an alternative that ends in an attribute step: the alternative that
         /// selects the elements the attributes are taken from (the steps before
         /// it, or <code>.</code> if there are none), otherwise <code>null</code>.
         /// </summary>
-        private readonly Alternative owners;
+        internal readonly Alternative? owners;
 
         internal Alternative(bool descendant, List<Step> steps)
         {
             this.descendant = descendant;
             this.steps = steps;
-            Step last = steps.LastOrNull;
+            Step? last = steps.LastOrNull();
             if (last != null && last.kind == StepKind.Attribute)
             {
                 List<Step> ownerSteps = new(steps.SubList(0, steps.Count - 1));
-                if (ownerSteps.IsEmpty)
+                if (ownerSteps.Count == 0)
                     ownerSteps.Add(new Step(StepKind.Self, null, null));
                 this.owners = new Alternative(descendant, ownerSteps);
             }
@@ -126,13 +126,13 @@ sealed class XsdIdentityPath
             // step keeps the order and gives a flat set
             bool ordered = true;
             bool flat = !descendant;
-            for (int i = descendant && steps.FirstOrNull .kind == StepKind.Element ? 1 : 0; i < steps.Count; i++)
-                switch (steps.Get(i).kind)
+            for (int i = descendant && steps.FirstOrNull()!.kind == StepKind.Element ? 1 : 0; i < steps.Count; i++)
+                switch (steps[i].kind)
                 {
-                    case Element:
+                    case XsdIdentityPath.StepKind.Element:
                         ordered = ordered && flat;
                         break;
-                    case Attribute:
+                    case XsdIdentityPath.StepKind.Attribute:
                         flat = true;
                         break;
                     default:
@@ -152,14 +152,14 @@ sealed class XsdIdentityPath
         bool ownAttribute = false;
         if (alternatives.Count == 1)
         {
-            Alternative alt = alternatives.FirstOrNull;
-            Step last = alt.steps.LastOrNull;
+            Alternative? alt = alternatives.FirstOrNull();
+            Step? last = alt!.steps.LastOrNull();
             ownAttribute = !alt.descendant &&
-                last.kind == StepKind.Attribute &&
+                last!.kind == StepKind.Attribute &&
                 last.namespaceUri != null &&
                 last.localName != null;
             for (int i = 0; i < alt.steps.Count - 1; i++)
-                if (alt.steps.Get(i).kind != StepKind.Self)
+                if (alt.steps[i].kind != StepKind.Self)
                     ownAttribute = false;
         }
         this.ownAttribute = ownAttribute;
@@ -181,10 +181,10 @@ sealed class XsdIdentityPath
             return new Step(kind, kind == StepKind.Element ? defaultNS : "", test);
         }
         string prefix = test[0..colon];
-        string local = test[colon + 1..];
+        string local = test[(colon + 1)..];
         if (!XsdLexical.IsNCName(prefix))
             return null;
-        string namespaceUri = XsdNodes.LookupPrefix(host, prefix);
+        string? namespaceUri = XsdNodes.LookupPrefix(host, prefix);
         if (namespaceUri == null)
             return null;
         if ("*".Equals(local))
@@ -229,13 +229,13 @@ sealed class XsdIdentityPath
         {
             bool descendant = path.StartsWith(".//", StringComparison.Ordinal);
             string rest = descendant ? path[3..] : path;
-            if (rest.IsEmpty)
+            if (rest.Length == 0)
                 return null;
             string[] parts = rest.Split("/", -1);
             List<Step> steps = new();
             for (int i = 0; i < parts.Length; i++)
             {
-                Step step = ParseStep(parts[i], host, defaultNS);
+                Step? step = ParseStep(parts[i], host, defaultNS);
                 if (step == null)
                     return null;
                 if (step.kind == StepKind.Attribute && i < parts.Length - 1)
@@ -244,7 +244,7 @@ sealed class XsdIdentityPath
             }
             alternatives.Add(new Alternative(descendant, steps));
         }
-        return alternatives.IsEmpty ? null : new XsdIdentityPath(alternatives);
+        return alternatives.Count == 0 ? null : new XsdIdentityPath(alternatives);
     }
 
     /// <summary>
@@ -260,7 +260,7 @@ sealed class XsdIdentityPath
         Stack<IXdmNode> stack = new();
         for (int i = node.ChildCount - 1; i >= 0; --i)
             stack.Push(node.GetChildAtIndex(i));
-        while (!stack.IsEmpty)
+        while (stack.Count != 0)
         {
             IXdmNode cur = stack.Pop();
             if (filter == null || (cur.IsElement && filter.MatchesName(cur)))
@@ -277,8 +277,8 @@ sealed class XsdIdentityPath
         int firstCount = 0;
         if (alt.descendant)
         {
-            Step first = alt.steps.FirstOrNull;
-            if (first.kind == StepKind.Element)
+            Step? first = alt.steps.FirstOrNull();
+            if (first!.kind == StepKind.Element)
             {
                 // descendant-or-self::node()/child::N is descendant::N
                 CollectDescendants(context, false, first, cur);
@@ -291,7 +291,7 @@ sealed class XsdIdentityPath
             cur.Add(context);
         for (int stepCount = firstCount; stepCount < alt.steps.Count; stepCount++)
         {
-            Step step = alt.steps.Get(stepCount);
+            Step step = alt.steps[stepCount];
             if (step.kind == StepKind.Self)
                 continue;
             List<IXdmNode> next = new();
@@ -332,21 +332,21 @@ sealed class XsdIdentityPath
         List<IXdmNode> ret;
         if (this.alternatives.Count == 1)
         {
-            Alternative alt = this.alternatives.FirstOrNull;
-            ret = EvaluateAlternative(alt, context);
-            if (alt.ordered)
+            Alternative? alt = this.alternatives.FirstOrNull();
+            ret = EvaluateAlternative(alt!, context);
+            if (alt!.ordered)
                 return ret;
         }
         else
         {
             ret = new();
             foreach (var alt in this.alternatives)
-                ret.AddAll(EvaluateAlternative(alt, context));
+                ret.AddRange(EvaluateAlternative(alt, context));
         }
         // A union or a set that lost its order: sort and drop duplicates
-        ret.Sort(IXdmNode.compareDocumentOrder);
+        ret.Sort(IXdmNode.CompareDocumentOrder);
         List<IXdmNode> unique = new(ret.Count);
-        IXdmNode prev = null;
+        IXdmNode? prev = null;
         foreach (var node in ret)
             if (node != prev)
             {
@@ -369,10 +369,10 @@ sealed class XsdIdentityPath
         foreach (var alt in this.alternatives)
             if (alt.owners != null)
             {
-                Step test = alt.steps.LastOrNull;
+                Step? test = alt.steps.LastOrNull();
                 foreach (var owner in EvaluateAlternative(alt.owners, context))
                     if (owner.IsElement)
-                        ret.Add(new AttributeOwner(owner, test));
+                        ret.Add(new AttributeOwner(owner, test!));
             }
         return ret;
     }

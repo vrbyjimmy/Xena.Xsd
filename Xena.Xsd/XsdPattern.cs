@@ -18,10 +18,15 @@ sealed class XsdPattern
     private readonly string source;
     private readonly XPathRegex regex;
 
+    // An XSD pattern matches the whole value: the compiled expression anchored at both ends
+    private readonly System.Text.RegularExpressions.Regex whole;
+
     private XsdPattern(string source, XPathRegex regex)
     {
         this.source = source;
         this.regex = regex;
+        var net = regex.Pattern;
+        this.whole = new System.Text.RegularExpressions.Regex(@"\A(?:" + net + @")\z", net.Options, XPathRegex.MatchTimeout);
     }
 
     /// <summary>
@@ -32,7 +37,7 @@ sealed class XsdPattern
     /// </summary>
     private static string RewriteUnknownBlocks(string pattern)
     {
-        int[] a = StringHelper.GetCodePoints(pattern);
+        int[] a = Arith.GetCodePoints(pattern);
         StringBuilder sb = new StringBuilder(pattern.Length);
         bool inClass = false;
         for (int i = 0; i < a.Length; i++)
@@ -48,7 +53,7 @@ sealed class XsdPattern
                         j++;
                     if (j < a.Length)
                     {
-                        string body = new string(a, i + 3, j - (i + 3));
+                        string body = Arith.FromCodePoints(a, i + 3, j - (i + 3));
                         if (body.StartsWith("Is", StringComparison.Ordinal) && !XsdRegexGrammar.IsBlockKnown(body[2..]))
                         {
                             // XSD-syntax match-anything atom
@@ -78,7 +83,7 @@ sealed class XsdPattern
     /// </summary>
     private static string EscapeAnchors(string pattern)
     {
-        int[] a = StringHelper.GetCodePoints(pattern);
+        int[] a = Arith.GetCodePoints(pattern);
         StringBuilder sb = new StringBuilder(pattern.Length + 4);
         bool inClass = false;
         for (int i = 0; i < a.Length; i++)
@@ -146,10 +151,9 @@ sealed class XsdPattern
     {
         try
         {
-            Pattern pattern = this.regex.GetPattern(value);
-            return XPathRegex.WithStackFallback(() =>(pattern.Matcher(value).Matches())).Value;
+            return XPathRegex.WithStackFallback(() => this.whole.IsMatch(value));
         }
-        catch (XPathException ex)
+        catch (Exception ex) when (ex is XPathException or System.Text.RegularExpressions.RegexMatchTimeoutException)
         {
             throw new XsdUnsupportedException("The pattern " + XsdLexHelper.Quote(this.source) + " is too complex for the value", ex);
         }

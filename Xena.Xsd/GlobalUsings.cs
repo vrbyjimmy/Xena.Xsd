@@ -3,3 +3,8 @@ global using Xena.XPath;
 global using Xena.XPath.Numerics;
 global using Xena.XPath.Xdm;
 global using Xena.XPath.Xdm.Schema;
+global using System.Globalization;
+global using System.Runtime.CompilerServices;
+global using Xena.XPath.Context;
+global using Xena.XPath.Ops;
+global using Xena.XPath.Value;

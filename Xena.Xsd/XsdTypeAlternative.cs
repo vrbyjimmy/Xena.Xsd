@@ -11,9 +11,9 @@ sealed class XsdTypeAlternative
 {
     /// <summary>The <code>@test</code> source text, empty for the default alternative.</summary>
     internal string rawTest = "";
-    internal IXsdType type;
+    internal IXsdType? type;
     internal OrderedDictionary<string, string> ns = new();
     internal string defaultNS = "";
     /// <summary>The compiled test; <code>null</code> only for the default alternative.</summary>
-    internal CompiledXPath xPath;
+    internal CompiledXPath? xPath;
 }

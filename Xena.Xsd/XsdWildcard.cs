@@ -62,7 +62,7 @@ sealed class XsdWildcard : IXsdTerm
 
     internal bool AdmitsNamespace(string ns)
     {
-        if (this.parts.IsNotEmpty)
+        if (this.parts.Count != 0)
         {
             foreach (var part in this.parts)
                 if (part.AdmitsNamespace(ns))
@@ -74,7 +74,7 @@ sealed class XsdWildcard : IXsdTerm
         switch (this.nsMode)
         {
             case NsOther:
-                return !ns.Equals(this.targetNS) && !ns.IsEmpty;
+                return !ns.Equals(this.targetNS) && ns.Length != 0;
             case NsList:
                 return this.namespaces.Contains(ns);
             default:
@@ -84,7 +84,7 @@ sealed class XsdWildcard : IXsdTerm
 
     internal bool AdmitsUnnamedNamespace()
     {
-        if (this.parts.IsNotEmpty)
+        if (this.parts.Count != 0)
         {
             foreach (var part in this.parts)
                 if (part.AdmitsUnnamedNamespace())
@@ -103,8 +103,8 @@ sealed class XsdWildcard : IXsdTerm
     {
         foreach (var part in this.parts)
             part.CollectNamedNamespaces(target);
-        target.AddAll(this.namespaces);
-        target.AddAll(this.notNS);
+        target.UnionWith(this.namespaces);
+        target.UnionWith(this.notNS);
         target.Add(this.targetNS);
     }
 
@@ -115,7 +115,7 @@ sealed class XsdWildcard : IXsdTerm
     /// </summary>
     internal bool ExcludesDefined()
     {
-        if (this.parts.IsEmpty)
+        if (this.parts.Count == 0)
             return this.notDefined;
         foreach (var part in this.parts)
             if (!part.ExcludesDefined())
@@ -131,12 +131,12 @@ sealed class XsdWildcard : IXsdTerm
     {
         foreach (var part in this.parts)
             part.CollectNotNames(target);
-        target.AddAll(this.notNames);
+        target.AddRange(this.notNames);
     }
 
     internal bool Admits(XsdName name, bool useDefined)
     {
-        if (this.parts.IsNotEmpty)
+        if (this.parts.Count != 0)
         {
             bool partsUseDefined = useDefined && ExcludesDefined();
             foreach (var part in this.parts)
@@ -156,7 +156,7 @@ sealed class XsdWildcard : IXsdTerm
             case NsAny:
                 return true;
             case NsOther:
-                return !ns.Equals(this.targetNS) && !ns.IsEmpty;
+                return !ns.Equals(this.targetNS) && ns.Length != 0;
             case NsList:
                 return this.namespaces.Contains(ns);
             default:

@@ -41,7 +41,7 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
         if (type.variety != XsdVariety.Atomic ||
             !type.baseBuiltin ||
             type.@base != null ||
-            type.assertions.IsNotEmpty)
+            type.assertions.Count != 0)
             return XsdName.None;
         AtomicType prim = type.ResolvePrim();
         if (prim == AtomicType.AnyAtomicType)
@@ -93,12 +93,13 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
             if (this.type is XsdComplexType ct)
                 return (ct.kind) switch
                 {
-                    Empty => XdmContentType.Empty,
-                        Simple => XdmContentType.Simple,
-                        ElementOnly => this.bridge.Schema .EffectiveOpenContent(ct) == null &&
+                    XsdContentKind.Empty => XdmContentType.Empty,
+                        XsdContentKind.Simple => XdmContentType.Simple,
+                        XsdContentKind.ElementOnly => this.bridge.Schema.EffectiveOpenContent(ct) == null &&
                         XsdComponentChecks.IsEmptyContentType(ct) ? XdmContentType.Empty
                         : XdmContentType.ElementOnly,
-                        Mixed => XdmContentType.Mixed,
+                        XsdContentKind.Mixed => XdmContentType.Mixed,
+                        _ => throw new InvalidOperationException(ct.kind.ToString()),
                 };
             return XdmContentType.Simple;
         }
@@ -146,9 +147,10 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
                 return null;
             return (st.variety) switch
             {
-                Atomic => XdmSimpleVariety.Atomic,
-                    List => XdmSimpleVariety.List,
-                    Union => XdmSimpleVariety.Union,
+                XsdVariety.Atomic => XdmSimpleVariety.Atomic,
+                    XsdVariety.List => XdmSimpleVariety.List,
+                    XsdVariety.Union => XdmSimpleVariety.Union,
+                    _ => throw new InvalidOperationException(st.variety.ToString()),
             };
         }
     }
@@ -159,7 +161,7 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
     /// </summary>
     internal static XsdSimpleType? ListItemOf(XsdSimpleType type)
     {
-        XsdSimpleType cur = type;
+        XsdSimpleType? cur = type;
         for (int i = 0; cur != null && i < MaxDepth; i++)
         {
             if (cur.item != null)
@@ -172,10 +174,10 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
 
     internal static List<XsdSimpleType> MembersOf(XsdSimpleType type)
     {
-        XsdSimpleType cur = type;
+        XsdSimpleType? cur = type;
         for (int i = 0; cur != null && i < MaxDepth; i++)
         {
-            if (cur.members.IsNotEmpty)
+            if (cur.members.Count != 0)
                 return cur.members;
             cur = cur.@base;
         }
@@ -195,7 +197,7 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
         {
             if (this.type is XsdSimpleType st && st.variety == XsdVariety.List)
             {
-                XsdSimpleType item = ListItemOf(st);
+                XsdSimpleType? item = ListItemOf(st);
                 if (item != null)
                     return this.bridge.DefinitionOf(item);
             }
@@ -282,9 +284,9 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
                 // A user-defined restriction of a built-in
                 return this.bridge.DefinitionOf(XsdSimpleType.Builtin(st.ResolvePrim()));
             }
-            AtomicType parent = st.ResolvePrim().Parent;
+            AtomicType? parent = st.ResolvePrim().Parent;
             return this.bridge.DefinitionOf(parent == null || parent == AtomicType.AnyAtomicType ? XsdSimpleType.AnySimpleType()
-                                                                                                                                                                                                : XsdSimpleType.Builtin(parent));
+                                                                                                                                                                                                : XsdSimpleType.Builtin(parent.Value));
         }
     }
 
@@ -341,7 +343,7 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
         XsdName name = XsdName.Of(@base);
         if (!this.name.IsZero && this.name.Equals(name))
             return true;
-        IXsdType type = this.bridge.TypeByName(name);
+        IXsdType? type = this.bridge.TypeByName(name);
         return type != null && DerivesFrom(type);
     }
 
@@ -356,12 +358,12 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
             return false;
         switch (type.variety)
         {
-            case Atomic:
+            case XsdVariety.Atomic:
             {
                 AtomicType prim = type.ResolvePrim();
                 return prim == AtomicType.QName || prim == AtomicType.Notation;
             }
-            case List:
+            case XsdVariety.List:
                 return IsNamespaceSensitiveImpl(ListItemOf(type), depth + 1);
             default:
                 foreach (var member in MembersOf(type))
@@ -388,8 +390,8 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
         if (namespaceResolver == null)
             return null;
         IXdmNode ret = IXdmNode.CreateElement(new XdmQName("x"));
-        string @default = namespaceResolver.Apply("");
-        if (@default != null && !@default.IsEmpty)
+        string @default = namespaceResolver("");
+        if (@default != null && @default.Length != 0)
             ret.DeclareNamespace("", @default);
         foreach (var token in XsdLexHelper.XmlFields(lexical))
         {
@@ -397,8 +399,8 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
             if (colon <= 0)
                 continue;
             string prefix = token[0..colon];
-            string uri = namespaceResolver.Apply(prefix);
-            if (uri != null && !uri.IsEmpty)
+            string uri = namespaceResolver(prefix);
+            if (uri != null && uri.Length != 0)
                 ret.DeclareNamespace(prefix, uri);
         }
         return ret;
@@ -413,7 +415,7 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
         XsdSimpleType cur = union;
         for (int i = 0; i < MaxDepth; i++)
         {
-            XsdSimpleType found = null;
+            XsdSimpleType? found = null;
             foreach (var member in MembersOf(cur))
             {
                 // Fast path: a member whose primitive refuses the lexical is skipped
@@ -426,7 +428,7 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
                     found = member;
                     break;
                 }
-                catch (XsdInvalidException ex)
+                catch (XsdInvalidException)
                 {
                     // Next member
                 }
@@ -461,19 +463,19 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
             throw new XsdUnsupportedException("simple types nested deeper than " + MaxDepth + " levels");
         switch (type.variety)
         {
-            case List:
+            case XsdVariety.List:
             {
-                XsdSimpleType item = ListItemOf(type);
+                XsdSimpleType? item = ListItemOf(type);
                 string normalised = XsdWhiteSpace.Apply(type.EffectiveWhiteSpace(), raw);
                 foreach (var token in XsdLexHelper.XmlFields(normalised))
                     if (item != null)
                         CollectTokensRecursive(item, token, at, tokens, depth + 1);
                 break;
             }
-            case Union:
+            case XsdVariety.Union:
             {
                 string normalised = XsdWhiteSpace.Apply(type.EffectiveWhiteSpace(), raw);
-                XsdSimpleType member = AcceptingMember(type, normalised, at, this.bridge.Schema .Version);
+                XsdSimpleType? member = AcceptingMember(type, normalised, at, this.bridge.Schema.Version);
                 // The value was found valid, so a member accepts it: no member here
                 // means the unions are nested too deeply to follow
                 if (member == null)
@@ -498,7 +500,7 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
     /// </summary>
     public List<XdmTypedToken> Validate(string lexical, Func<string, string>? namespaceResolver)
     {
-        XsdSimpleType simple = GetSimple();
+        XsdSimpleType? simple = GetSimple();
         if (simple == null)
             throw new XdmValidationException("Type " + Describe() + " has no simple content", new InvalidOperationException("no simple content"));
         List<XdmTypedToken> ret = new();
@@ -507,10 +509,10 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
             ret.Add(new XdmTypedToken(lexical, new XdmQName(XdmConstants.NsXs, "untypedAtomic", "xs"), this));
             return ret;
         }
-        IXdmNode at = NamespaceContext(lexical, namespaceResolver);
+        IXdmNode? at = NamespaceContext(lexical, namespaceResolver);
         try
         {
-            XsdSimpleTypeValidator.ValidateIn(simple, lexical, at, this.bridge.Schema .Version);
+            XsdSimpleTypeValidator.ValidateIn(simple, lexical, at, this.bridge.Schema.Version);
             CollectTokensRecursive(simple, lexical, at, ret, 0);
         }
         catch (XsdInvalidException ex)
@@ -520,7 +522,7 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
                 "' is not a valid value of type " +
                 Describe() +
                 ": " +
-                ex.Error .Message, ex);
+                ex.Error.Message, ex);
         }
         catch (XsdUnsupportedException ex)
         {
@@ -537,7 +539,7 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
 
     private string Describe()
     {
-        return this.name.IsZero ? "(anonymous)" : Name .EQName;
+        return this.name.IsZero ? "(anonymous)" : Name!.EQName;
     }
 
     /// <summary>

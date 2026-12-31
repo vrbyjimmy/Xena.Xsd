@@ -18,22 +18,22 @@ namespace Xena.Xsd;
 sealed class XsdDocumentCollector
 {
     /// <summary>The attributes whose names chameleon pre-processing puts into the adopted namespace.</summary>
-    private static readonly HashSet<string> ChameleonQnameAttrs = new("ref", "base", "type", "refer", "itemType", "memberTypes", "substitutionGroup", "notQName", "defaultAttributes");
+    private static readonly HashSet<string> ChameleonQnameAttrs = ["ref", "base", "type", "refer", "itemType", "memberTypes", "substitutionGroup", "notQName", "defaultAttributes"];
 
     private readonly XsdCompiler c;
 
     /// <summary>The state of one .stripVersioning run: the first vc error.</summary>
     private sealed class VcState
     {
-        private readonly XsdVersion version;
-        private XsdInvalidException error;
+        internal readonly XsdVersion version;
+        internal XsdInvalidException? error;
 
         internal VcState(XsdVersion version)
         {
             this.version = version;
         }
 
-        private void SetError(XsdInvalidException ex)
+        internal void SetError(XsdInvalidException ex)
         {
             if (this.error == null)
                 this.error = ex;
@@ -54,8 +54,8 @@ sealed class XsdDocumentCollector
     /// </summary>
     private static double? ParseVcNumber(string s)
     {
-        if (s.Matches("[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)"))
-            return (double.Parse(s));
+        if (System.Text.RegularExpressions.Regex.IsMatch(s, "^(?:[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+))\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+            return double.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);
         return null;
     }
 
@@ -68,7 +68,7 @@ sealed class XsdDocumentCollector
     /// </summary>
     private static double? VcDecimal(VcState state, string value, string attr)
     {
-        string v = value.Strip();
+        string v = JavaText.Strip(value);
         double? ret = ParseVcNumber(v);
         if (ret == null && state.version == XsdVersion.V11)
             state.SetError(XsdCompiler.Invalid("", "invalid vc:" + attr + " value " + XsdLexHelper.Quote(v)));
@@ -111,21 +111,21 @@ sealed class XsdDocumentCollector
     private static bool KeepElement(VcState state, IXdmNode node)
     {
         double our = state.version == XsdVersion.V11 ? 1.1 : 1.0;
-        string v = XsdNodes.AttrNS(node, XsdConstants.NsVc, "minVersion");
+        string? v = XsdNodes.AttrNS(node, XsdConstants.NsVc, "minVersion");
         if (v != null)
         {
             double? f = VcDecimal(state, v, "minVersion");
-            if (f != null && our < f.ToDouble())
+            if (f != null && our < f.Value.ToDouble())
                 return false;
         }
-        v = XsdNodes.AttrNS(node, XsdConstants.NsVc, "maxVersion");
+        v = XsdNodes.AttrNS(node, XsdConstants.NsVc, "maxVersion")!;
         if (v != null)
         {
             double? f = VcDecimal(state, v, "maxVersion");
-            if (f != null && our >= f.ToDouble())
+            if (f != null && our >= f.Value.ToDouble())
                 return false;
         }
-        v = XsdNodes.AttrNS(node, XsdConstants.NsVc, "facetAvailable");
+        v = XsdNodes.AttrNS(node, XsdConstants.NsVc, "facetAvailable")!;
         if (v != null)
         {
             VcQNames(state, node, v, "facetAvailable");
@@ -133,7 +133,7 @@ sealed class XsdDocumentCollector
                 if (!VcFacetSupported(node, facet, state.version))
                     return false;
         }
-        v = XsdNodes.AttrNS(node, XsdConstants.NsVc, "facetUnavailable");
+        v = XsdNodes.AttrNS(node, XsdConstants.NsVc, "facetUnavailable")!;
         if (v != null)
         {
             VcQNames(state, node, v, "facetUnavailable");
@@ -148,7 +148,7 @@ sealed class XsdDocumentCollector
             if (all)
                 return false;
         }
-        v = XsdNodes.AttrNS(node, XsdConstants.NsVc, "typeAvailable");
+        v = XsdNodes.AttrNS(node, XsdConstants.NsVc, "typeAvailable")!;
         if (v != null)
         {
             VcQNames(state, node, v, "typeAvailable");
@@ -156,7 +156,7 @@ sealed class XsdDocumentCollector
                 if (!VcTypeAvailable(node, type, state.version))
                     return false;
         }
-        v = XsdNodes.AttrNS(node, XsdConstants.NsVc, "typeUnavailable");
+        v = XsdNodes.AttrNS(node, XsdConstants.NsVc, "typeUnavailable")!;
         if (v != null)
         {
             VcQNames(state, node, v, "typeUnavailable");
@@ -193,7 +193,7 @@ sealed class XsdDocumentCollector
                 case "group":
                 case "attributeGroup":
                 {
-                    string name = XsdNodes.Attr(child, "name");
+                    string? name = XsdNodes.Attr(child, "name");
                     if (name != null)
                         ret.Add(local + " " + XsdWhiteSpace.CollapseText(name));
                     break;
@@ -219,7 +219,7 @@ sealed class XsdDocumentCollector
             case "override":
                 // The referenced schema must share this document's target namespace
                 // or have none (chameleon)
-                if (!subTns.IsEmpty && !subTns.Equals(ownTns))
+                if (subTns.Length != 0 && !subTns.Equals(ownTns))
                     throw XsdCompiler.Invalid("", "included schema namespace " +
                         XsdLexHelper.Quote(subTns) +
                         " does not match " +
@@ -254,10 +254,10 @@ sealed class XsdDocumentCollector
         seen.Add(path);
         List<string> stack = new();
         stack.Add(path);
-        while (stack.IsNotEmpty)
+        while (stack.Count != 0)
         {
             string cur = stack.RemoveLast();
-            List<string> next = this.c.redefineEdges.Get(cur);
+            List<string>? next = this.c.redefineEdges.GetValueOrDefault(cur);
             if (next != null)
                 foreach (var nextText in next)
                 {
@@ -283,24 +283,24 @@ sealed class XsdDocumentCollector
         string pathText = path.ToString();
         if (!visited.Add("ov:" + pathText + "\u0000" + sd.tns + "\u0000" + signature))
             return;
-        byte[] data = this.c.fileAccess.ReadFile(path);
+        byte[]? data = this.c.fileAccess.ReadFile(path);
         if (data == null)
         {
             // Unresolvable location: components simply unavailable
             return;
         }
         this.c.NoteLoadedDocument(path, data);
-        XsdSchemaSource source = XsdSchemaSource.OfBytes(data, path, path.Parent);
-        IXdmNode sub = XsdNodes.RootElement(XsdCompiler.ParseDocument(source, "overridden schema " + loc));
+        XsdSchemaSource source = XsdSchemaSource.OfBytes(data, path, Path.GetDirectoryName(path));
+        IXdmNode? sub = XsdNodes.RootElement(XsdCompiler.ParseDocument(source, "overridden schema " + loc));
         if (!XsdCompiler.IsSchemaElement(sub))
             throw XsdCompiler.Invalid("", "overridden " + loc + " is not a schema");
-        string subTns = XsdNodes.AttrOrEmpty(sub, "targetNamespace");
-        this.c.tnsByPath.PutIfAbsent(pathText, subTns);
+        string subTns = XsdNodes.AttrOrEmpty(sub!, "targetNamespace");
+        this.c.tnsByPath.TryAdd(pathText, subTns);
         DirectiveTnsOK(@override, sd.tns, subTns);
-        string content = new string(data, StandardCharsets.Iso88591);
+        string content = System.Text.Encoding.Latin1.GetString(data);
         // A document without a target namespace is overridden once per namespace
         string ovKey = "ovc:" + signature + "\u0000" + content;
-        if (!visited.Add(subTns.IsEmpty ? sd.tns + "\u0000" + ovKey : ovKey))
+        if (!visited.Add(subTns.Length == 0 ? sd.tns + "\u0000" + ovKey : ovKey))
             return;
         // Mark the original content as consumed by the override: a supplementary
         // document handed to the compiler that is also an override target
@@ -308,14 +308,14 @@ sealed class XsdDocumentCollector
         visited.Add("overridden:" + content);
         // Chameleon pre-processing before the override: its children are not of
         // the overridden document
-        if (!sd.tns.IsEmpty)
-            AdoptNamespace(sub, sd.tns);
-        IXdmNode transformed = XsdOverride.Apply(sub, @override);
+        if (sd.tns.Length != 0)
+            AdoptNamespace(sub!, sd.tns);
+        IXdmNode transformed = XsdOverride.Apply(sub!, @override);
         int mark = @out.Count;
         this.c.EnterNesting();
         try
         {
-            CollectImpl(transformed, path.Parent, pathText, @out, visited, sd.tns);
+            CollectImpl(transformed, Path.GetDirectoryName(path), pathText, @out, visited, sd.tns);
         }
         finally
         {
@@ -324,7 +324,7 @@ sealed class XsdDocumentCollector
         // QName references inside the transplanted override children must also
         // reach the namespaces the overriding document imports (W3C bug 17574)
         if (@out.Count > mark)
-            @out.Get(mark).imports.AddAll(sd.imports);
+            @out[mark].imports.UnionWith(sd.imports);
     }
 
     /// <summary>
@@ -358,21 +358,21 @@ sealed class XsdDocumentCollector
         element.DeclareNamespace(prefix, namespaceUri);
         List<IXdmNode> stack = new();
         stack.Add(element);
-        while (stack.IsNotEmpty)
+        while (stack.Count != 0)
         {
             IXdmNode cur = stack.RemoveLast();
             if (!XsdNodes.IsXSElement(cur) || "annotation".Equals(XsdNodes.LocalName(cur)))
                 continue;
             foreach (var attr in XsdNodes.Attributes(cur))
             {
-                if (!XsdNodes.NamespaceUri(attr).IsEmpty || !ChameleonQnameAttrs.Contains(XsdNodes.LocalName(attr)))
+                if (XsdNodes.NamespaceUri(attr).Length != 0 || !ChameleonQnameAttrs.Contains(XsdNodes.LocalName(attr)))
                     continue;
                 // An unprefixed name means no namespace only without a default namespace
-                string @default = XsdNodes.LookupPrefix(cur, "");
-                if (@default != null && !@default.IsEmpty)
+                string? @default = XsdNodes.LookupPrefix(cur, "");
+                if (@default != null && @default.Length != 0)
                     continue;
                 StringBuilder sb = new StringBuilder();
-                foreach (var token in XsdLexHelper.XmlFields(attr.Value))
+                foreach (var token in XsdLexHelper.XmlFields(attr.Value!))
                 {
                     if (sb.Length > 0)
                         sb.Append(' ');
@@ -435,7 +435,7 @@ sealed class XsdDocumentCollector
     /// </summary>
     private void CollectImpl(IXdmNode element, string? baseDir, string selfPath, List<XsdSchemaDocument> @out, HashSet<string> visited, string adoptNs)
     {
-        if (!adoptNs.IsEmpty)
+        if (adoptNs.Length != 0)
             AdoptNamespace(element, adoptNs);
         if (!StripVersioning(element, this.c.version))
         {
@@ -446,10 +446,10 @@ sealed class XsdDocumentCollector
         XsdSchemaDocument sd = new XsdSchemaDocument(element, baseDir);
         sd.elemQualified = XsdNodes.AttrIs(element, "elementFormDefault", "qualified");
         sd.attrQualified = XsdNodes.AttrIs(element, "attributeFormDefault", "qualified");
-        string tns = XsdNodes.Attr(element, "targetNamespace");
+        string? tns = XsdNodes.Attr(element, "targetNamespace");
         if (tns != null)
         {
-            if (tns.IsEmpty)
+            if (tns.Length == 0)
                 throw XsdCompiler.Invalid("", "targetNamespace must not be the empty string");
             sd.tns = tns;
         }
@@ -458,7 +458,7 @@ sealed class XsdDocumentCollector
                 sd.imports.Add(XsdNodes.AttrOrEmpty(child, "namespace"));
         sd.finalDefault = XsdNodes.AttrOrEmpty(element, "finalDefault");
         sd.blockDefault = XsdNodes.AttrOrEmpty(element, "blockDefault");
-        string defaultAttrs = XsdNodes.Attr(element, "defaultAttributes");
+        string? defaultAttrs = XsdNodes.Attr(element, "defaultAttributes");
         if (defaultAttrs != null && this.c.IsXsd11)
         {
             sd.defaultAttrs = XsdNodes.ResolveQName(element, defaultAttrs);
@@ -476,15 +476,15 @@ sealed class XsdDocumentCollector
             if ("import".Equals(kind))
             {
                 // src-import: an import without namespace needs a target namespace
-                string ns = XsdNodes.Attr(child, "namespace");
-                if (ns == null && sd.tns.IsEmpty)
+                string? ns = XsdNodes.Attr(child, "namespace");
+                if (ns == null && sd.tns.Length == 0)
                     throw XsdCompiler.Invalid("src-import.1.2", "import without a namespace requires a targetNamespace");
-                if (ns != null && ns.IsEmpty)
+                if (ns != null && ns.Length == 0)
                     throw XsdCompiler.Invalid("src-import.1", "xs:import namespace must not be the empty string");
                 if (ns != null && ns.Equals(sd.tns))
                     throw XsdCompiler.Invalid("src-import.1.1", "a schema may not import its own target namespace " + XsdLexHelper.Quote(ns));
             }
-            string loc = XsdNodes.Attr(child, "schemaLocation");
+            string? loc = XsdNodes.Attr(child, "schemaLocation");
             if (loc == null && !"import".Equals(kind))
                 throw XsdCompiler.Invalid("", "xs:" + kind + " requires a schemaLocation");
             if (loc == null || baseDir == null)
@@ -492,7 +492,7 @@ sealed class XsdDocumentCollector
                 // Import with no location: components simply unavailable
                 continue;
             }
-            string path = XsdFileAccess.ResolveLocation(baseDir, loc);
+            string? path = XsdFileAccess.ResolveLocation(baseDir, loc);
             if (path == null)
             {
                 // Not a local file: never fetched, like a missing file
@@ -506,7 +506,7 @@ sealed class XsdDocumentCollector
                 // An override with component children goes through the 4.2.5
                 // transformation; a childless one keeps the include-like path below.
                 // 1.0 never sees xs:override semantics
-                if (XsdOverride.Components(child).IsNotEmpty)
+                if (XsdOverride.Components(child).Count != 0)
                 {
                     CollectOverride(child, sd, path, loc, @out, visited);
                     continue;
@@ -519,7 +519,7 @@ sealed class XsdDocumentCollector
                 this.c.redefineEdges.ComputeIfAbsent(selfPath, k => new()).Add(pathText);
                 // Remember which components this directive redefines in the target
                 this.c.redefTargets.ComputeIfAbsent(pathText, k => new())
-                                                        .AddAll(RedefChildNames(child));
+                                                        .UnionWith(RedefChildNames(child));
                 CheckRedefineCycle(selfPath, pathText);
             }
             // The namespace the components of the reached document get here: a
@@ -527,9 +527,9 @@ sealed class XsdDocumentCollector
             // namespace it is included into (1.1 section 4.2.3 clause 2.3), and for
             // an import, which leaves it as it is
             bool adopts = !"import".Equals(kind);
-            string cachedTns = this.c.tnsByPath.Get(pathText);
+            string? cachedTns = this.c.tnsByPath.GetValueOrDefault(pathText);
             if (cachedTns != null &&
-                (!cachedTns.IsEmpty || visited.Contains(pathText + "\u0000" + (adopts ? sd.tns : ""))))
+                (cachedTns.Length != 0 || visited.Contains(pathText + "\u0000" + (adopts ? sd.tns : ""))))
             {
                 // Already collected via another route: the namespace rules still
                 // apply, and a redefine of it is circular or conflicting
@@ -543,32 +543,32 @@ sealed class XsdDocumentCollector
                 // It could not be read
                 continue;
             }
-            byte[] data = this.c.fileAccess.ReadFile(path);
+            byte[]? data = this.c.fileAccess.ReadFile(path);
             if (data == null)
             {
                 // Unresolvable location: skip
                 continue;
             }
             this.c.NoteLoadedDocument(path, data);
-            XsdSchemaSource source = XsdSchemaSource.OfBytes(data, path, path.Parent);
-            IXdmNode sub = XsdNodes.RootElement(XsdCompiler.ParseDocument(source, "included schema " + loc));
+            XsdSchemaSource source = XsdSchemaSource.OfBytes(data, path, Path.GetDirectoryName(path));
+            IXdmNode? sub = XsdNodes.RootElement(XsdCompiler.ParseDocument(source, "included schema " + loc));
             if (!XsdCompiler.IsSchemaElement(sub))
                 throw XsdCompiler.Invalid("", "included " + loc + " is not a schema");
-            string subTns = XsdNodes.AttrOrEmpty(sub, "targetNamespace");
-            this.c.tnsByPath.Put(pathText, subTns);
+            string subTns = XsdNodes.AttrOrEmpty(sub!, "targetNamespace");
+            this.c.tnsByPath[pathText] = subTns;
             DirectiveTnsOK(child, sd.tns, subTns);
             // Dedupe by content too: a cyclic import resolving back to an already
             // collected document must not be collected twice. A redefine resolving
             // back here is an error when both arcs redefine the same component
-            string adopted = adopts && subTns.IsEmpty ? sd.tns : subTns;
+            string adopted = adopts && subTns.Length == 0 ? sd.tns : subTns;
             visited.Add(pathText + "\u0000" + adopted);
-            string content = new string(data, StandardCharsets.Iso88591);
+            string content = System.Text.Encoding.Latin1.GetString(data);
             string contentKey = ContentKey(adopted, content);
             if (visited.Contains(contentKey))
             {
                 if ("redefine".Equals(kind))
                 {
-                    HashSet<string> ownTargets = this.c.redefTargets.Get(selfPath);
+                    HashSet<string>? ownTargets = this.c.redefTargets.GetValueOrDefault(selfPath);
                     if (ownTargets != null)
                         foreach (var comp in RedefChildNames(child))
                             if (ownTargets.Contains(comp))
@@ -584,7 +584,7 @@ sealed class XsdDocumentCollector
             this.c.EnterNesting();
             try
             {
-                CollectImpl(sub, path.Parent, pathText, @out, visited, subAdopt);
+                CollectImpl(sub!, Path.GetDirectoryName(path), pathText, @out, visited, subAdopt);
             }
             finally
             {
@@ -601,10 +601,10 @@ sealed class XsdDocumentCollector
     private static string? XsLocalName(IXdmNode node, string qName)
     {
         int i = qName.IndexOf(':');
-        string ns = XsdNodes.LookupPrefix(node, i < 0 ? "" : qName[0..i]);
+        string? ns = XsdNodes.LookupPrefix(node, i < 0 ? "" : qName[0..i]);
         if (!XsdConstants.NsXs.Equals(ns))
             return null;
-        return qName[i + 1..];
+        return qName[(i + 1)..];
     }
 
     /// <summary>
@@ -616,7 +616,7 @@ sealed class XsdDocumentCollector
     /// </summary>
     internal static bool VcFacetSupported(IXdmNode node, string qName, XsdVersion version)
     {
-        string local = XsLocalName(node, qName);
+        string? local = XsLocalName(node, qName);
         if (local == null)
             return false;
         switch (local)
@@ -653,7 +653,7 @@ sealed class XsdDocumentCollector
     /// </summary>
     internal static bool VcTypeAvailable(IXdmNode node, string qName, XsdVersion version)
     {
-        string local = XsLocalName(node, qName);
+        string? local = XsLocalName(node, qName);
         if (local == null)
             return false;
         // xs:precisionDecimal is no type of XSD 1.1 Datatypes (only of a Working
@@ -692,7 +692,7 @@ sealed class XsdDocumentCollector
             // Iterative walk: decide each child element, descend into the kept ones
             List<IXdmNode> stack = new();
             stack.Add(root);
-            while (stack.IsNotEmpty)
+            while (stack.Count != 0)
             {
                 IXdmNode cur = stack.RemoveLast();
                 List<IXdmNode> kept = new();
@@ -706,7 +706,7 @@ sealed class XsdDocumentCollector
                         cur.RemoveChild(child);
                 }
                 for (int i = kept.Count - 1; i >= 0; i--)
-                    stack.Add(kept.Get(i));
+                    stack.Add(kept[i]);
             }
         }
         if (state.error != null)

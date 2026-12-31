@@ -37,7 +37,7 @@ sealed class XsdLexHelper
     /// </summary>
     internal static bool PermissiveNCName(string s)
     {
-        if (s.IsEmpty)
+        if (s.Length == 0)
             return false;
         int len = s.Length;
         int i = 0;
@@ -53,8 +53,8 @@ sealed class XsdLexHelper
                 first = false;
                 // The 5th edition's NameStartChar adds what no letter category holds
                 // (an emoji, a Bengali digit)
-                if (!(char.IsLetter(c) ||
-                    char.GetType(c) == char.LetterNumber ||
+                if (!(JavaCharacter.IsLetter(c) ||
+                    JavaCharacter.GetType(c) == UnicodeCategory.LetterNumber ||
                     c == '_' ||
                     XmlNames.IsNCNameStartChar(c)))
                     return false;
@@ -92,7 +92,7 @@ sealed class XsdLexHelper
         if (i >= 0)
         {
             string prefix = s[0..i];
-            string local = s[i + 1..];
+            string local = s[(i + 1)..];
             return !"xmlns".Equals(prefix) && PermissiveNCName(prefix) && PermissiveNCName(local);
         }
         return PermissiveNCName(s);
@@ -145,7 +145,7 @@ sealed class XsdLexHelper
         if (colon >= 0)
         {
             string scheme = head[0..colon];
-            if (scheme.IsEmpty || !IsAlpha(scheme[0]))
+            if (scheme.Length == 0 || !IsAlpha(scheme[0]))
                 return false;
             for (int j = 1; j < scheme.Length; j++)
             {
@@ -153,11 +153,11 @@ sealed class XsdLexHelper
                 if (!(IsAlpha(c) || (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.'))
                     return false;
             }
-            string rest = s[colon + 1..];
+            string rest = s[(colon + 1)..];
             int hash = rest.IndexOf('#');
             if (hash >= 0)
                 rest = rest[0..hash];
-            if (rest.IsEmpty)
+            if (rest.Length == 0)
                 return false;
         }
         return true;
@@ -175,15 +175,15 @@ sealed class XsdLexHelper
     /// <summary>go-xslt <code>nonNegInt</code>.</summary>
     internal static int NonNegInt(string s)
     {
-        string t = s.Strip();
-        if (t.IsEmpty)
+        string t = JavaText.Strip(s);
+        if (t.Length == 0)
             return -1;
         try
         {
-            int n = int.Parse(t);
+            var n = int.Parse(t, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
             return n < 0 ? -1 : n;
         }
-        catch (FormatException ex)
+        catch (Exception ex) when (ex is FormatException or OverflowException)
         {
             return -1;
         }
@@ -196,7 +196,7 @@ sealed class XsdLexHelper
     /// </summary>
     internal static int AtoiOr(string s)
     {
-        string t = s.Strip();
+        string t = JavaText.Strip(s);
         int i = 0;
         bool neg = false;
         if (i < t.Length && (t[i] == '+' || t[i] == '-'))

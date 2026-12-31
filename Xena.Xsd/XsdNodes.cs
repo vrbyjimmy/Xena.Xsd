@@ -16,38 +16,38 @@ sealed class XsdNodes
 
     internal static bool IsXSElement(IXdmNode? node)
     {
-        return node != null && node.IsElement && XsdConstants.NsXs.Equals(node.Name .NamespaceUri);
+        return node != null && node.IsElement && XsdConstants.NsXs.Equals(node.Name!.NamespaceUri);
     }
 
     internal static bool IsXS(IXdmNode? node, string local)
     {
-        return IsXSElement(node) && local.Equals(node.Name .LocalName);
+        return IsXSElement(node) && local.Equals(node!.Name!.LocalName);
     }
 
 
     internal static string LocalName(IXdmNode node)
     {
-        return node.Name .LocalName;
+        return node.Name!.LocalName;
     }
 
 
     internal static string NamespaceUri(IXdmNode node)
     {
-        return node.Name .NamespaceUri;
+        return node.Name!.NamespaceUri;
     }
 
 
 
     internal static List<IXdmNode> Children(IXdmNode node)
     {
-        return node.AllChildren;
+        return node.GetAllChildren();
     }
 
 
 
     internal static List<IXdmNode> Attributes(IXdmNode node)
     {
-        return node.AllAttributes;
+        return node.GetAllAttributes();
     }
 
 
@@ -66,14 +66,14 @@ sealed class XsdNodes
 
     internal static string? Attr(IXdmNode node, string local)
     {
-        IXdmNode attr = node.GetAttribute(null, local);
+        IXdmNode? attr = node.GetAttribute(null, local);
         return attr == null ? null : attr.Value;
     }
 
 
     internal static string AttrOrEmpty(IXdmNode node, string local)
     {
-        string ret = Attr(node, local);
+        string? ret = Attr(node, local);
         return ret == null ? "" : ret;
     }
 
@@ -85,7 +85,7 @@ sealed class XsdNodes
 
     internal static string? AttrNS(IXdmNode node, string namespaceUri, string local)
     {
-        IXdmNode attr = node.GetAttribute(namespaceUri, local);
+        IXdmNode? attr = node.GetAttribute(namespaceUri, local);
         return attr == null ? null : attr.Value;
     }
 
@@ -107,7 +107,7 @@ sealed class XsdNodes
     /// </summary>
     internal static bool BoolAttrTrue(IXdmNode node, string name)
     {
-        string v = Attr(node, name);
+        string? v = Attr(node, name);
         if (v == null)
             return false;
         string s = XsdWhiteSpace.CollapseText(v);
@@ -126,14 +126,14 @@ sealed class XsdNodes
     /// </summary>
     internal static XsdName ResolveQName(IXdmNode node, string qName)
     {
-        string q = qName.Strip();
+        string q = JavaText.Strip(qName);
         int i = q.IndexOf(':');
         if (i >= 0)
         {
-            string ns = LookupPrefix(node, q[0..i]);
-            return new XsdName(ns == null ? "" : ns, q[i + 1..]);
+            string? ns2 = LookupPrefix(node, q[0..i]);
+            return new XsdName(ns2 == null ? "" : ns2, q[(i + 1)..]);
         }
-        string ns = LookupPrefix(node, "");
+        string? ns = LookupPrefix(node, "");
         return new XsdName(ns == null ? "" : ns, q);
     }
 
@@ -145,7 +145,7 @@ sealed class XsdNodes
     internal static IXdmNode NamespaceScopeOf(IXdmNode node)
     {
         IXdmNode ret = IXdmNode.CreateElement(new XdmQName("scope"));
-        foreach (var entry in node.InScopeNamespaces .EntrySet())
+        foreach (var entry in node.GetInScopeNamespaces() )
             if (!"xml".Equals(entry.Key))
                 ret.DeclareNamespace(entry.Key, entry.Value);
         return ret;
@@ -164,7 +164,7 @@ sealed class XsdNodes
 
     internal static OrderedDictionary<string, string> InScopeNamespaces(IXdmNode node)
     {
-        return node.InScopeNamespaces;
+        return node.GetInScopeNamespaces();
     }
 
 
@@ -190,7 +190,7 @@ sealed class XsdNodes
 
     internal static string Describe(IXdmNode node)
     {
-        return node.Name == null ? node.Kind .ToString() : node.Name .LexicalName;
+        return node.Name == null ? node.Kind.ToString() : node.Name.LexicalName;
     }
 
     /// <summary>
@@ -204,39 +204,39 @@ sealed class XsdNodes
         IXdmNode ret;
         switch (src.Kind)
         {
-            case Document:
+            case XdmNodeKind.Document:
                 ret = IXdmNode.CreateDocument();
-                ret.SetDocumentUri(src.DocumentUri);
-                foreach (var name in src.AllUnparsedEntityNames)
+                ret.DocumentUri = src.DocumentUri;
+                foreach (var name in src.GetAllUnparsedEntityNames())
                 {
-                    string[] iDs = src.GetUnparsedEntity(name);
-                    ret.AddUnparsedEntity(name, iDs[0], iDs[1]);
+                    var iDs = src.GetUnparsedEntity(name);
+                    ret.AddUnparsedEntity(name, iDs![0]!, iDs[1]);
                 }
-                foreach (var name in src.AllParsedEntityNames)
+                foreach (var name in src.GetAllParsedEntityNames())
                     ret.AddParsedEntityName(name);
                 break;
-            case Element:
+            case XdmNodeKind.Element:
                 // The copy keeps the location of its original in its own fields
-                ret = IXdmNode.CreateElement(src.Name, src.Line, src.Column);
+                ret = IXdmNode.CreateElement(src.Name!, src.Line, src.Column);
                 if (src.HasDeclaredNamespaces)
-                    foreach (var entry in src.DeclaredNamespaces .EntrySet())
+                    foreach (var entry in src.DeclaredNamespaces)
                         ret.DeclareNamespace(entry.Key, entry.Value);
-                ret.SetNilled(src.IsNilled);
+                ret.IsNilled = src.IsNilled;
                 break;
-            case Attribute:
-                ret = IXdmNode.CreateAttribute(src.Name, src.Value);
+            case XdmNodeKind.Attribute:
+                ret = IXdmNode.CreateAttribute(src.Name!, src.Value!);
                 break;
-            case Text:
-                ret = IXdmNode.CreateText(src.Value);
-                ret.SetDisableOutputEscaping(src.IsDisableOutputEscaping);
+            case XdmNodeKind.Text:
+                ret = IXdmNode.CreateText(src.Value!);
+                ret.DisableOutputEscaping = src.DisableOutputEscaping;
                 break;
-            case Comment:
-                ret = IXdmNode.CreateComment(src.Value);
+            case XdmNodeKind.Comment:
+                ret = IXdmNode.CreateComment(src.Value!);
                 if (src.Line > 0 || src.Column > 0)
                     ret.SetLocation(src.Line, src.Column);
                 break;
-            case ProcessingInstruction:
-                ret = IXdmNode.CreateProcessingInstruction(src.Name .LocalName, src.Value);
+            case XdmNodeKind.ProcessingInstruction:
+                ret = IXdmNode.CreateProcessingInstruction(src.Name!.LocalName, src.Value!);
                 if (src.Line > 0 || src.Column > 0)
                     ret.SetLocation(src.Line, src.Column);
                 break;
@@ -244,15 +244,15 @@ sealed class XsdNodes
                 throw new ArgumentException("Cannot copy a node of kind " + src.Kind);
         }
         if (src.BaseUri != null)
-            ret.SetBaseUri(src.BaseUri);
+            ret.BaseUri = src.BaseUri;
         if (src.IsElement || src.IsAttribute)
         {
-            ret.SetIDKind(src.IDKind);
+            ret.IdKind = src.IdKind;
             // The annotation of a node with a schema type is the name of that type
             if (src.SchemaType != null)
-                ret.SetSchemaType(src.SchemaType);
+                ret.SchemaType = src.SchemaType;
             else
-                ret.SetTypeAnnotation(src.TypeAnnotation);
+                ret.TypeAnnotation = src.TypeAnnotation;
         }
         return ret;
     }
@@ -274,7 +274,7 @@ sealed class XsdNodes
         List<IXdmNode> dstStack = new();
         srcStack.Add(srcRoot);
         dstStack.Add(dstRoot);
-        while (srcStack.IsNotEmpty)
+        while (srcStack.Count != 0)
         {
             IXdmNode src = srcStack.RemoveLast();
             IXdmNode dst = dstStack.RemoveLast();

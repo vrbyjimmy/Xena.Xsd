@@ -73,13 +73,13 @@ sealed class XsdRestrictionChecker
     /// </summary>
     private static XsdParticle? NormalizeParticle(XsdParticle? particle)
     {
-        XsdParticle cur = particle;
+        XsdParticle? cur = particle;
         for (int n = 0; cur != null && cur.min == 1 && cur.max == 1; n++)
         {
             XsdModelLimits.CheckDepth(n);
             if (!(cur.term is XsdModelGroup mg) || mg.particles.Count != 1)
                 return cur;
-            cur = mg.particles.Get(0);
+            cur = mg.particles[0];
         }
         return cur;
     }
@@ -97,7 +97,7 @@ sealed class XsdRestrictionChecker
     /// </summary>
     private static XsdParticle? FlattenSeq(XsdParticle? particle)
     {
-        XsdParticle cur = particle;
+        XsdParticle? cur = particle;
         for (int n = 0; cur != null; n++)
         {
             XsdModelLimits.CheckDepth(n);
@@ -113,11 +113,11 @@ sealed class XsdRestrictionChecker
                     child.term is XsdModelGroup childMG &&
                     childMG.compositor == XsdCompositor.Sequence)
                 {
-                    @out.AddAll(childMG.particles);
+                    @out.AddRange(childMG.particles);
                     changed = true;
                 }
                 else
-                    @out.Add(child);
+                    @out.Add(child!);
             }
             if (!changed)
                 return cur;
@@ -261,8 +261,8 @@ sealed class XsdRestrictionChecker
         if (version == XsdVersion.V10 &&
             XsdWildcard.NsOther.Equals(a.nsMode) &&
             XsdWildcard.NsOther.Equals(b.nsMode) &&
-            a.parts.IsEmpty &&
-            b.parts.IsEmpty)
+            a.parts.Count == 0 &&
+            b.parts.Count == 0)
             return a.targetNS.Equals(b.targetNS);
         HashSet<string> named = new();
         a.CollectNamedNamespaces(named);
@@ -348,15 +348,15 @@ sealed class XsdRestrictionChecker
         localSet.Add("\u0001fresh");
         List<XsdWildcard> toCollect = new();
         toCollect.Add(rw);
-        toCollect.AddAll(ws);
-        while (toCollect.IsNotEmpty)
+        toCollect.AddRange(ws);
+        while (toCollect.Count != 0)
         {
             XsdWildcard w = toCollect.RemoveLast();
-            toCollect.AddAll(w.parts);
-            nsSet.AddAll(w.namespaces);
+            toCollect.AddRange(w.parts);
+            nsSet.UnionWith(w.namespaces);
             if (XsdWildcard.NsOther.Equals(w.nsMode))
                 nsSet.Add(w.targetNS);
-            nsSet.AddAll(w.notNS);
+            nsSet.UnionWith(w.notNS);
             foreach (var name in w.notNames)
             {
                 nsSet.Add(name.Space);
@@ -523,7 +523,7 @@ sealed class XsdRestrictionChecker
             bool matched = false;
             while (bi < bs.Count)
             {
-                if (ParticleRestrictsOK(rp, bs.Get(bi)))
+                if (ParticleRestrictsOK(rp, bs[bi]))
                 {
                     bi++;
                     matched = true;
@@ -548,7 +548,7 @@ sealed class XsdRestrictionChecker
                         break;
                     }
                 }
-                if (!Emptiable(bs.Get(bi)))
+                if (!Emptiable(bs[bi]))
                     return false;
                 bi++;
             }
@@ -556,7 +556,7 @@ sealed class XsdRestrictionChecker
                 return false;
         }
         for (; bi < bs.Count; bi++)
-            if (!Emptiable(bs.Get(bi)))
+            if (!Emptiable(bs[bi]))
                 return false;
         return true;
     }
@@ -580,9 +580,9 @@ sealed class XsdRestrictionChecker
                 long sumMin = 0;
                 long sumMax = 0;
                 bool unboundedMax = false;
-                while (ri < rs.Count && LeavesMatchWildcard(rs.Get(ri), w))
+                while (ri < rs.Count && LeavesMatchWildcard(rs[ri], w))
                 {
-                    Bounds bounds = ElementBounds(rs.Get(ri), 0);
+                    Bounds bounds = ElementBounds(rs[ri], 0);
                     sumMin = XsdModelLimits.Add(sumMin, bounds.Min);
                     if (bounds.Max == XsdConstants.Unbounded)
                         unboundedMax = true;
@@ -596,7 +596,7 @@ sealed class XsdRestrictionChecker
                     return false;
                 continue;
             }
-            if (ri < rs.Count && ParticleRestrictsOK(rs.Get(ri), bp))
+            if (ri < rs.Count && ParticleRestrictsOK(rs[ri], bp))
                 ri++;
             else
                 if (!Emptiable(bp))
@@ -621,7 +621,7 @@ sealed class XsdRestrictionChecker
             bool matched = false;
             while (bi < bs.Count)
             {
-                if (ParticleRestrictsOK(rp, bs.Get(bi)))
+                if (ParticleRestrictsOK(rp, bs[bi]))
                 {
                     matched = true;
                     bi++;
@@ -708,7 +708,7 @@ sealed class XsdRestrictionChecker
             {
                 int target = -1;
                 for (int i = 0; i < bs.Count; i++)
-                    if (bs.Get(i).term is XsdWildcard bw && LeavesMatchWildcard(rp, bw))
+                    if (bs[i].term is XsdWildcard bw && LeavesMatchWildcard(rp, bw))
                     {
                         target = i;
                         break;
@@ -725,13 +725,13 @@ sealed class XsdRestrictionChecker
             {
                 if (used[i] || reserved[i])
                     continue;
-                if (ParticleRestrictsOK(rp, bs.Get(i)))
+                if (ParticleRestrictsOK(rp, bs[i]))
                 {
                     // A base element or wildcard may be shared with a later particle
                     // (substitution or wildcard fan-in below): its occurrences count
                     // from this one on (1.0 RecurseUnordered 2.1, 1.1 section 3.4.6.4
                     // clause 1: a, a is no restriction of all(a?, b?))
-                    if (bs.Get(i).term is XsdModelGroup)
+                    if (bs[i].term is XsdModelGroup)
                         used[i] = true;
                     else
                         Accumulate(sums, used, i, rp);
@@ -761,7 +761,7 @@ sealed class XsdRestrictionChecker
                     {
                         if (used[i] || reserved[i] || taken[i])
                             continue;
-                        if (ParticleRestrictsOK(branch, bs.Get(i)))
+                        if (ParticleRestrictsOK(branch, bs[i]))
                         {
                             found = i;
                             break;
@@ -790,7 +790,7 @@ sealed class XsdRestrictionChecker
             {
                 int target = -1;
                 for (int i = 0; i < bs.Count; i++)
-                    if (bs.Get(i).term is XsdElementDecl bt &&
+                    if (bs[i].term is XsdElementDecl bt &&
                         (re.name.Equals(bt.name) || SubstitutableFor(re, bt)) &&
                         ElementRestrictsElement(re, bt))
                     {
@@ -820,7 +820,7 @@ sealed class XsdRestrictionChecker
             {
                 int target = -1;
                 for (int i = 0; i < bs.Count; i++)
-                    if (bs.Get(i).term is XsdWildcard bw && LeavesMatchWildcard(rp, bw))
+                    if (bs[i].term is XsdWildcard bw && LeavesMatchWildcard(rp, bw))
                     {
                         target = i;
                         break;
@@ -839,7 +839,7 @@ sealed class XsdRestrictionChecker
             Acc acc = sums[i];
             if (acc == null)
                 continue;
-            XsdParticle bp = bs.Get(i);
+            XsdParticle bp = bs[i];
             if (acc.lo < bp.min)
                 return false;
             if (bp.max != XsdConstants.Unbounded && (acc.unbounded || acc.hi > bp.max))
@@ -847,7 +847,7 @@ sealed class XsdRestrictionChecker
         }
         for (int i = 0; i < bs.Count; i++)
         {
-            XsdParticle bp = bs.Get(i);
+            XsdParticle bp = bs[i];
             if (!used[i] && !Emptiable(bp))
                 return false;
             // 1.1 all-group competition: a removed (emptiable, unused) base element
@@ -864,7 +864,7 @@ sealed class XsdRestrictionChecker
                 {
                     if (!rw.Matches(bt.name))
                         continue;
-                    XsdElementDecl global = this.schema.elements.Get(bt.name);
+                    XsdElementDecl? global = this.schema.elements.Get(bt.name);
                     if (global == null)
                     {
                         // Strict without a declaration rejects the name outright
@@ -1042,7 +1042,7 @@ sealed class XsdRestrictionChecker
                 return false;
             return OccursOK(r, b) && LeavesMatchWildcard(r, bt);
         }
-        if (b.term is XsdElementDecl bt)
+        if (b.term is XsdElementDecl belem)
         {
             if (!(r.term is XsdElementDecl re))
             {
@@ -1051,32 +1051,32 @@ sealed class XsdRestrictionChecker
                 // choice{m1,m2} restricting the head), compared on the element-count
                 // basis like NSRecurseCheckCardinality. Value constraints or blocking
                 // on the base stay conservative rejects.
-                if (r.term is XsdModelGroup && !bt.hasFixed && bt.blocked.IsEmpty)
+                if (r.term is XsdModelGroup && !belem.hasFixed && belem.blocked.Count == 0)
                 {
                     Bounds bounds = ElementBounds(r, 0);
                     if (bounds.Min >= b.min &&
                         (b.max == XsdConstants.Unbounded ||
                         (bounds.Max != XsdConstants.Unbounded && bounds.Max <= b.max)) &&
-                        LeavesSubstitutableFor(r, bt))
+                        LeavesSubstitutableFor(r, belem))
                         return true;
                 }
                 return false;
             }
-            if (!OccursOK(r, b) || !ElementRestrictsElement(re, bt))
+            if (!OccursOK(r, b) || !ElementRestrictsElement(re, belem))
                 return false;
-            if (re.name.Equals(bt.name))
+            if (re.name.Equals(belem.name))
                 return true;
             // NameAndTypeOK via substitution: the derived element may be a transitive
             // substitution-group member of the base element that the base permits
             // (abstract members and blocked derivations excluded)
-            return SubstitutableFor(re, bt);
+            return SubstitutableFor(re, belem);
         }
-        if (b.term is XsdModelGroup bt)
+        if (b.term is XsdModelGroup bgroup)
         {
             if (r.term is XsdModelGroup rt)
             {
                 bool occ = OccursOK(r, b);
-                if (rt.compositor == XsdCompositor.Sequence && bt.compositor == XsdCompositor.Choice)
+                if (rt.compositor == XsdCompositor.Sequence && bgroup.compositor == XsdCompositor.Choice)
                 {
                     // MapAndSum clause 2 is the occurrence rule for sequence to choice:
                     // the sequence's summed range (min/max times the particle count) must
@@ -1085,7 +1085,7 @@ sealed class XsdRestrictionChecker
                     // (particlesV005: (1,2)x2=(2,4) not within (0,2)).
                     occ = SumOccursOK(r, rt, b);
                 }
-                if (occ && GroupRestrictsGroup(rt, bt))
+                if (occ && GroupRestrictsGroup(rt, bgroup))
                     return true;
                 // XSD 1.1 subsumption, choice over an all or a sequence: L(choice) is
                 // the union of its branches, so a 1..1 choice fits if every branch
@@ -1097,10 +1097,10 @@ sealed class XsdRestrictionChecker
                 // cannot be decomposed per branch.
                 if (Is11() &&
                     rt.compositor == XsdCompositor.Choice &&
-                    (bt.compositor == XsdCompositor.All || bt.compositor == XsdCompositor.Sequence) &&
+                    (bgroup.compositor == XsdCompositor.All || bgroup.compositor == XsdCompositor.Sequence) &&
                     r.min == 1 &&
                     r.max == 1 &&
-                    rt.particles.IsNotEmpty)
+                    rt.particles.Count != 0)
                 {
                     bool ok = true;
                     foreach (var branch in rt.particles)
@@ -1124,14 +1124,14 @@ sealed class XsdRestrictionChecker
             if (b.max == XsdConstants.Unbounded && OccursOK(r, b))
             {
                 XsdParticle r1 = new XsdParticle(1, 1, r.term);
-                if (ParticleRestrictsGroup(r1, bt))
+                if (ParticleRestrictsGroup(r1, bgroup))
                     return true;
             }
             // Legacy route kept as an additional acceptance path: R with its own
             // occurs against a base group admitting exactly one iteration
             if (b.min > 1 || b.max == 0)
                 return false;
-            return ParticleRestrictsGroup(r, bt);
+            return ParticleRestrictsGroup(r, bgroup);
         }
         return true;
     }
@@ -1153,7 +1153,7 @@ sealed class XsdRestrictionChecker
         {
             if (ParticleRestrictsOKRaw(r, b))
                 return true;
-            XsdParticle nr = NormalizeParticle(r);
+            XsdParticle? nr = NormalizeParticle(r);
             if (nr != r && ParticleRestrictsOKRaw(nr, b))
                 return true;
             // Base-side collapse is retried only when the base reduces to a wildcard:
@@ -1161,7 +1161,7 @@ sealed class XsdRestrictionChecker
             // (which cannot blanket-accept), fixing e.g. all{e1,e2,e3} restricting
             // seq{any 3..3}. A general base collapse would instead reach lenient group
             // paths and has been shown to accept invalid restrictions.
-            XsdParticle nb = NormalizeParticle(b);
+            XsdParticle? nb = NormalizeParticle(b);
             if (nb != b && nb != null && nb.term is XsdWildcard)
             {
                 if (ParticleRestrictsOKRaw(NormalizeParticle(r), nb))
@@ -1170,8 +1170,8 @@ sealed class XsdRestrictionChecker
             // Pointless-sequence elimination on both sides, tried as one more
             // accept-more route so a flat restriction of an xs:extension's nested
             // base-content sequence maps particle for particle
-            XsdParticle fr = FlattenSeq(r);
-            XsdParticle fb = FlattenSeq(b);
+            XsdParticle? fr = FlattenSeq(r);
+            XsdParticle? fb = FlattenSeq(b);
             if ((fr != r || fb != b) && ParticleRestrictsOKRaw(fr, fb))
                 return true;
             // XSD 1.1 subsumption, min-0 lifting: with an emptiable base, L(R{min:0})
@@ -1183,7 +1183,7 @@ sealed class XsdRestrictionChecker
                 XsdParticle r1 = new XsdParticle(1, r.max, r.term);
                 if (ParticleRestrictsOKRaw(r1, b))
                     return true;
-                XsdParticle nr1 = NormalizeParticle(r1);
+                XsdParticle? nr1 = NormalizeParticle(r1);
                 if (nr1 != r1 && ParticleRestrictsOKRaw(nr1, b))
                     return true;
             }

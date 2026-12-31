@@ -12,7 +12,7 @@ sealed class XsdAttributeUse
     /// <summary>The annotation of the xs:attribute itself (with documentation only).</summary>
     internal List<XsdDocumentation> docs = new();
     internal List<XsdMessage> msgs = new();
-    internal XsdAttributeDecl decl;
+    internal XsdAttributeDecl? decl;
     internal bool required;
     internal bool prohibited;
     internal string @default = "";
@@ -24,7 +24,7 @@ sealed class XsdAttributeUse
     /// XsdAttributeDecl.m_aValueConstraintScope); <code>null</code>
     /// without a value constraint.
     /// </summary>
-    internal IXdmNode valueConstraintScope;
+    internal IXdmNode? valueConstraintScope;
     /// <summary>The use-level {inheritable}, which overrides the referenced declaration's.</summary>
     internal bool inheritable;
 

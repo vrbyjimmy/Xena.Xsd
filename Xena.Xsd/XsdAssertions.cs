@@ -56,7 +56,7 @@ sealed class XsdAssertions
     {
         if (prim != null)
         {
-            XdmAtomic atomic = XsdValueCompare.CastOrNull(value, prim);
+            XdmAtomic? atomic = XsdValueCompare.CastOrNull(value, prim.Value);
             if (atomic != null)
                 return atomic;
         }
@@ -76,13 +76,13 @@ sealed class XsdAssertions
         {
             return Atomizer.GetEffectiveBooleanValue(xPath.Evaluate(ctx));
         }
-        catch (XPathException ex)
+        catch (XPathException)
         {
             // Any dynamic error makes an assertion not satisfied, and a type
             // alternative not selected (3.13.4.1, 3.12.4)
             return false;
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             // Same for an error of the engine outside the XPath error codes
             return false;
@@ -95,13 +95,13 @@ sealed class XsdAssertions
     /// </summary>
     private static void Annotate(XsdValidationRun run, IXdmNode copy, IXdmNode src)
     {
-        XsdSimpleType type = run.GetAssertType(src);
+        XsdSimpleType? type = run.GetAssertType(src);
         if (type != null)
         {
             // An element whose value constraint supplied the value: that value
             // selects the union member
-            string supplied = src.IsElement ? run.GetSuppliedText(src) : null;
-            copy.SetSchemaType(run.GetAssertSchemaType(type, supplied != null ? supplied : src.StringValue, src));
+            string? supplied = src.IsElement ? run.GetSuppliedText(src) : null;
+            copy.SchemaType = run.GetAssertSchemaType(type, supplied != null ? supplied : src.StringValue, src);
         }
     }
 
@@ -127,17 +127,17 @@ sealed class XsdAssertions
     private static IXdmNode CloneShallow(XsdValidationRun run, IXdmNode src, bool root)
     {
         if (src.Kind == XdmNodeKind.Text)
-            return IXdmNode.CreateText(src.Value);
-        IXdmNode ret = IXdmNode.CreateElement(src.Name, src.Line, src.Column);
+            return IXdmNode.CreateText(src.Value!);
+        IXdmNode ret = IXdmNode.CreateElement(src.Name!, src.Line, src.Column);
         // The root gets the computed base URI; below it the explicit ones are
         // enough, as xml:base attributes are copied too
-        ret.SetBaseUri(root ? FnAccessor.GetBaseUri(src) : src.BaseUri);
+        ret.BaseUri = root ? FnAccessor.GetBaseUri(src) : src.BaseUri;
         // Most elements declare nothing: no copy of an empty map for them
         if (src.HasDeclaredNamespaces)
-            foreach (var entry in src.DeclaredNamespaces .EntrySet())
+            foreach (var entry in src.DeclaredNamespaces)
                 ret.DeclareNamespace(entry.Key, entry.Value);
         if (root)
-            foreach (var entry in src.InScopeNamespaces .EntrySet())
+            foreach (var entry in src.GetInScopeNamespaces() )
                 if (!"xml".Equals(entry.Key) && src.GetDeclaredNamespaceUri(entry.Key) == null)
                     ret.DeclareNamespace(entry.Key, entry.Value);
         // Attributes are value-cloned so that their typed annotation lives only on
@@ -146,23 +146,23 @@ sealed class XsdAssertions
         for (int i = 0; i < attrs; ++i)
         {
             IXdmNode attr = src.GetAttributeAtIndex(i);
-            IXdmNode copy = IXdmNode.CreateAttribute(attr.Name, attr.Value);
+            IXdmNode copy = IXdmNode.CreateAttribute(attr.Name!, attr.Value!);
             Annotate(run, copy, attr);
             ret.AddAttribute(copy);
         }
         // Attributes the element omitted but whose use carries a default or fixed
         // value constraint are part of the post-schema-validation element the
         // assertion is evaluated against
-        Dictionary<IXdmNode, List<DefaultAttr>> defaults = run.NodeDefaults;
-        List<DefaultAttr> list = defaults == null ? null : defaults.Get(src);
+        Dictionary<IXdmNode, List<DefaultAttr>>? defaults = run.NodeDefaults;
+        List<DefaultAttr>? list = defaults == null ? null : defaults.GetValueOrDefault(src);
         if (list != null)
             foreach (DefaultAttr @default in list)
             {
-                if (src.GetAttribute(@default.Name .Space, @default.Name .Local) != null)
+                if (src.GetAttribute(@default.Name.Space, @default.Name.Local) != null)
                     continue;
-                IXdmNode copy = IXdmNode.CreateAttribute(new XdmQName(@default.Name .Space, @default.Name .Local), @default.Value());
-                if (@default.Type() is XsdSimpleType st)
-                    copy.SetSchemaType(run.GetAssertSchemaType(st, @default.Value(), src));
+                IXdmNode copy = IXdmNode.CreateAttribute(new XdmQName(@default.Name.Space, @default.Name.Local), @default.Value);
+                if (@default.Type is XsdSimpleType st)
+                    copy.SchemaType = run.GetAssertSchemaType(st, @default.Value, src);
                 ret.AddAttribute(copy);
             }
         // An already validated simple-typed descendant atomizes to its typed
@@ -176,8 +176,8 @@ sealed class XsdAssertions
         // That is said of simple content; for mixed content it is left open, and
         // nothing is supplied. An element with a supplied value has no element or
         // text children of its own.
-        string supplied = run.GetSuppliedText(src);
-        if (supplied != null && !supplied.IsEmpty)
+        string? supplied = run.GetSuppliedText(src);
+        if (supplied != null && supplied.Length != 0)
             ret.AppendChild(IXdmNode.CreateText(supplied));
         return ret;
     }
@@ -206,8 +206,8 @@ sealed class XsdAssertions
             int index = nextChild[top];
             if (index >= srcParent.ChildCount)
             {
-                srcOpen[top] = null;
-                dstOpen[top] = null;
+                srcOpen[top] = null!;
+                dstOpen[top] = null!;
                 top--;
                 continue;
             }
@@ -246,19 +246,19 @@ sealed class XsdAssertions
         int attrs = element.AttributeCount;
         for (int i = 0; i < attrs; ++i)
         {
-            XdmQName name = element.GetAttributeAtIndex(i).Name;
-            have.Add(new XsdName(name.NamespaceUri, name.LocalName));
+            XdmQName? name = element.GetAttributeAtIndex(i).Name;
+            have.Add(new XsdName(name!.NamespaceUri, name.LocalName));
         }
-        for (IXdmNode anc = element.Parent; anc != null && anc.IsElement; anc = anc.Parent)
+        for (IXdmNode? anc = element.Parent; anc != null && anc.IsElement; anc = anc.Parent)
         {
             if (!(run.ElementTypeOf(anc) is XsdComplexType ct))
                 continue;
-            foreach (var use in run.Schema .EffectiveAttrs(ct).Uses())
+            foreach (var use in run.Schema.EffectiveAttrs(ct).Uses)
             {
-                XsdName name = use.decl.name;
+                XsdName name = use.decl!.name;
                 if (!use.inheritable || have.Contains(name))
                     continue;
-                IXdmNode attr = anc.GetAttribute(name.Space, name.Local);
+                IXdmNode? attr = anc.GetAttribute(name.Space, name.Local);
                 if (attr != null)
                 {
                     ret.Add(attr);
@@ -279,8 +279,8 @@ sealed class XsdAssertions
         XsdComplexType cur = type;
         for (int n = 0; cur != null && n < MaxBaseChain; n++)
         {
-            ret.AddAll(cur.asserts);
-            if (!(cur.baseType is XsdComplexType @base) || cur.derivation.IsEmpty)
+            ret.AddRange(cur.asserts);
+            if (!(cur.baseType is XsdComplexType @base) || cur.derivation.Length == 0)
                 break;
             cur = @base;
         }
@@ -296,8 +296,8 @@ sealed class XsdAssertions
     {
         foreach (var assert in asserts)
         {
-            DynamicContext ctx = CreateContext(assert.xPath).WithVariable(VarValue, value);
-            if (!IsTrue(assert.xPath, ctx))
+            DynamicContext ctx = CreateContext(assert.xPath!).WithVariable(VarValue, value);
+            if (!IsTrue(assert.xPath!, ctx))
                 throw new XsdInvalidException(XsdError.Of("cvc-assertions-valid", "assertion on the value failed"), assert.msgs);
         }
     }
@@ -324,7 +324,7 @@ sealed class XsdAssertions
         }
         else
         {
-            AtomicType prim = itemType == null ? null : itemType.ResolvePrim();
+            AtomicType? prim = itemType == null ? null : itemType.ResolvePrim();
             foreach (var itemText in items)
                 seq.Add(TypedSimpleValue(itemText, prim));
         }
@@ -342,11 +342,11 @@ sealed class XsdAssertions
         string value = XsdWhiteSpace.Apply(type.EffectiveWhiteSpace(), raw);
         switch (type.variety)
         {
-            case List:
+            case XsdVariety.List:
                 return TypedListValue(XsdLexHelper.XmlFields(value), type.item, version);
-            case Union:
+            case XsdVariety.Union:
             {
-                XsdSimpleType member = XsdSimpleTypeValidator.FirstMemberRaw(type, value, version);
+                XsdSimpleType? member = XsdSimpleTypeValidator.FirstMemberRaw(type, value, version);
                 return member != null ? TypedValueOf(member, value, version) : XdmSequence.Of(XdmAtomic.Untyped(value));
             }
             default:
@@ -369,14 +369,14 @@ sealed class XsdAssertions
         {
             // The [schema actual value] (clause 2.3.1): the value a value constraint
             // supplied, if it did
-            string supplied = run.GetSuppliedText(element);
-            value = TypedValueOf(type.simpleType, supplied != null ? supplied : XsdInstanceValidator.ElementText(element), run.Schema .Version);
+            string? supplied = run.GetSuppliedText(element);
+            value = TypedValueOf(type.simpleType, supplied != null ? supplied : XsdInstanceValidator.ElementText(element), run.Schema.Version);
         }
         IXdmNode tree = AssertTree(run, element);
         foreach (var assert in asserts)
         {
-            DynamicContext ctx = CreateContext(assert.xPath).WithFocus(tree, 1, 1).WithVariable(VarValue, value);
-            if (!IsTrue(assert.xPath, ctx))
+            DynamicContext ctx = CreateContext(assert.xPath!).WithFocus(tree, 1, 1).WithVariable(VarValue, value);
+            if (!IsTrue(assert.xPath!, ctx))
                 XsdInstanceValidator.Soft(run, new XsdInvalidException(XsdError.Of("cvc-assertion", "assertion failed on " +
                     XsdInstanceValidator.NameOf(element))
                                                                                                                                         .WithLocation(element.Line, element.Column), assert.msgs), element);
@@ -390,21 +390,21 @@ sealed class XsdAssertions
         // (3.4.4.1), but not its children (3.12.4: the [children] of the copy are
         // empty). The parent is not kept: the in-scope namespaces are copied, and
         // a test cannot legitimately depend on anything else outside the element
-        IXdmNode copy = IXdmNode.CreateElement(element.Name, element.Line, element.Column);
+        IXdmNode copy = IXdmNode.CreateElement(element.Name!, element.Line, element.Column);
         // [base URI] is a base information set property: the copy keeps it
         // (3.12.4 clause 1.1, appendix D)
-        copy.SetBaseUri(FnAccessor.GetBaseUri(element));
-        foreach (var entry in element.InScopeNamespaces .EntrySet())
+        copy.BaseUri = FnAccessor.GetBaseUri(element);
+        foreach (var entry in element.GetInScopeNamespaces() )
             if (!"xml".Equals(entry.Key))
                 copy.DeclareNamespace(entry.Key, entry.Value);
         int attrs = element.AttributeCount;
         for (int i = 0; i < attrs; ++i)
         {
             IXdmNode attr = element.GetAttributeAtIndex(i);
-            copy.AddAttribute(IXdmNode.CreateAttribute(attr.Name, attr.Value));
+            copy.AddAttribute(IXdmNode.CreateAttribute(attr.Name!, attr.Value!));
         }
         foreach (var attr in InheritedAttrs(run, element))
-            copy.AddAttribute(IXdmNode.CreateAttribute(attr.Name, attr.Value));
+            copy.AddAttribute(IXdmNode.CreateAttribute(attr.Name!, attr.Value!));
         foreach (var alt in decl.alternatives)
         {
             if (alt.xPath == null)
@@ -434,13 +434,13 @@ sealed class XsdAssertions
 
         public List < IXdmItem>? ResolveCollection(ResourceUri uri)
         {
-            return uri.AbsoluteUri .IsEmpty ? new() : null;
+            return uri.AbsoluteUri.Length == 0 ? new() : null;
         }
 
 
         public List<string>? ResolveUriCollection(ResourceUri uri)
         {
-            return uri.AbsoluteUri .IsEmpty ? new() : null;
+            return uri.AbsoluteUri.Length == 0 ? new() : null;
         }
     }
 }

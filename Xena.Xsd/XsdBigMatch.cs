@@ -57,7 +57,7 @@ sealed class XsdBigMatch
             if (particle == null || particle.max == 0)
                 return;
             if (particle.term is XsdElementDecl decl)
-                first.names.AddAll(XsdUpa.UpaMatchNames(this.schema, decl, this.cache));
+                first.names.UnionWith(XsdUpa.UpaMatchNames(this.schema, decl, this.cache));
             else
                 if (particle.term is XsdWildcard wc)
                     first.wilds.Add(wc);
@@ -108,22 +108,22 @@ sealed class XsdBigMatch
             }
             for (int i = 0; i < firsts.Count; i++)
             {
-                First i = firsts.Get(i);
+                First fi = firsts[i];
                 for (int j = i + 1; j < firsts.Count; j++)
                 {
-                    First j = firsts.Get(j);
-                    foreach (var name in i.names)
-                        if (j.names.Contains(name))
+                    First fj = firsts[j];
+                    foreach (var name in fi.names)
+                        if (fj.names.Contains(name))
                             return false;
                     // Wildcard against wildcard first overlap: stay conservative
-                    if (i.wilds.IsNotEmpty && j.wilds.IsNotEmpty)
+                    if (fi.wilds.Count != 0 && fj.wilds.Count != 0)
                         return false;
-                    foreach (var wc in i.wilds)
-                        foreach (var name in j.names)
+                    foreach (var wc in fi.wilds)
+                        foreach (var name in fj.names)
                             if (wc.Matches(name))
                                 return false;
-                    foreach (var wc in j.wilds)
-                        foreach (var name in i.names)
+                    foreach (var wc in fj.wilds)
+                        foreach (var name in fi.names)
                             if (wc.Matches(name))
                                 return false;
                 }
@@ -320,7 +320,7 @@ sealed class XsdBigMatch
         {
             return new Scan(schema).Run(particle);
         }
-        catch (XsdUnsupportedException ex)
+        catch (XsdUnsupportedException)
         {
             // Nested too deeply to prove anything: decline
             return false;

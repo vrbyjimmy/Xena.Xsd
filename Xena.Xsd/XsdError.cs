@@ -18,6 +18,6 @@ public sealed record XsdError(int Line, int Column, string Code, string Message,
 
     public override string ToString()
     {
-        return Code.IsEmpty ? Message : Code + ": " + Message;
+        return Code.Length == 0 ? Message : Code + ": " + Message;
     }
 }

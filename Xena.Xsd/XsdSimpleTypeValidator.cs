@@ -165,10 +165,10 @@ sealed class XsdSimpleTypeValidator
             // cast's atomic; one that overflows takes the cast
             try
             {
-                long n = long.Parse(value);
+                var n = long.Parse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
                 return IntegerInRange(n, prim);
             }
-            catch (FormatException ex)
+            catch (Exception ex) when (ex is FormatException or OverflowException)
             {
                 // Falls through to the cast
             }
@@ -180,7 +180,7 @@ sealed class XsdSimpleTypeValidator
         // Fast path: the common xs:date and xs:dateTime forms are decided in place,
         // with the verdict of the cast, without building the value
         ETriState date = XsdLexScan.GetDateLexFast(prim, value);
-        if (date.IsDefined)
+        if (date.IsKnown)
             return date.IsTrue;
         return XsdValueCompare.CastOrNull(value, prim) != null;
     }
@@ -211,7 +211,7 @@ sealed class XsdSimpleTypeValidator
     /// </summary>
     internal static bool IsLexicallyRefused(XsdSimpleType type, string raw, XsdVersion version)
     {
-        XsdSimpleType.ValidationCache cache = type.validationCache;
+        XsdSimpleType.ValidationCache? cache = type.validationCache;
         if (cache == null || !cache.PrimitiveLexical)
             return false;
         return !IsPrimitiveLexical(cache.Prim, XsdWhiteSpace.Apply(cache.WhiteSpace, raw), version);
@@ -236,7 +236,7 @@ sealed class XsdSimpleTypeValidator
                 s == XsdSimpleType.Error ||
                 s.variety != XsdVariety.Atomic ||
                 s.facets.HasConstrainingFacets ||
-                s.assertions.IsNotEmpty)
+                s.assertions.Count != 0)
                 return false;
             if (s.@base == null)
                 return IsStringFamily(s.ResolvePrim());
@@ -259,10 +259,10 @@ sealed class XsdSimpleTypeValidator
     /// each is cast to its own and they are compared with
     /// XdmAtomic).
     /// </summary>
-    private static bool AtomicEqual(AtomicType primA, string a, AtomicType primB, string b)
+    private static bool AtomicEqual(AtomicType primA, string aText, AtomicType primB, string bText)
     {
-        XdmAtomic a = XsdValueCompare.CastOrNull(aText, primA);
-        XdmAtomic b = XsdValueCompare.CastOrNull(bText, primB);
+        XdmAtomic? a = XsdValueCompare.CastOrNull(aText, primA);
+        XdmAtomic? b = XsdValueCompare.CastOrNull(bText, primB);
         if (a == null || b == null)
             return false;
         return XsdValueCompare.IsEqual(a, b);
@@ -282,14 +282,14 @@ sealed class XsdSimpleTypeValidator
             return true;
         switch (type.variety)
         {
-            case Atomic:
+            case XsdVariety.Atomic:
             {
                 AtomicType prim = type.ResolvePrim();
                 return prim == AtomicType.QName || prim == AtomicType.Notation;
             }
-            case List:
+            case XsdVariety.List:
                 return MayHoldQNameRecursive(type.item, depth + 1);
-            case Union:
+            case XsdVariety.Union:
                 foreach (var member in type.members)
                     if (MayHoldQNameRecursive(member, depth + 1))
                         return true;
@@ -305,20 +305,20 @@ sealed class XsdSimpleTypeValidator
             return false;
         for (int @enum = 0; @enum < facets.enumeration.Count; @enum++)
         {
-            List<string> enumItems = XsdLexHelper.XmlFields(facets.enumeration.Get(@enum));
+            List<string> enumItems = XsdLexHelper.XmlFields(facets.enumeration[@enum]);
             if (enumItems.Count != items.Count)
                 continue;
-            IXdmNode enumScope = qNames && @enum < facets.enumScope.Count ? facets.enumScope.Get(@enum)
+            IXdmNode? enumScope = qNames && @enum < facets.enumScope.Count ? facets.enumScope[@enum]
                                                                                                                                                                     : null;
             bool equal = true;
             for (int i = 0; i < enumItems.Count; i++)
             {
-                string e = enumItems.Get(i);
-                string i = items.Get(i);
+                string e = enumItems[i];
+                string it = items[i];
                 // Fast path: equal lexicals are equal values, unless a prefix is read
                 // with other namespaces
-                if ((qNames || !e.Equals(i)) &&
-                    !ValuesEqualRecursive(item, i, at, item, e, enumScope, depth + 1, version))
+                if ((qNames || !e.Equals(it)) &&
+                    !ValuesEqualRecursive(item, it, at, item, e, enumScope, depth + 1, version))
                 {
                     equal = false;
                     break;
@@ -369,7 +369,7 @@ sealed class XsdSimpleTypeValidator
     /// they are all evaluated with <code>$value</code> bound to the sequence of
     /// typed items.
     /// </summary>
-    private static void CheckListRecursive(XsdSimpleType type, string value, IXdmNode? at, HashSet<XsdSimpleType> active, int depth, XsdVersion version)
+    private static void CheckListRecursive(XsdSimpleType type, string valueText, IXdmNode? at, HashSet<XsdSimpleType> active, int depth, XsdVersion version)
     {
         List<string> items = XsdLexHelper.XmlFields(valueText);
         // Items that can be QNames are compared as expanded names where the
@@ -379,7 +379,7 @@ sealed class XsdSimpleTypeValidator
         // Every restriction step's facets apply (a derived list must still honour
         // the base's, e.g. the built-in list types' minLength 1); item checks run
         // once against the resolved item type
-        XsdSimpleType s = type;
+        XsdSimpleType? s = type;
         bool hasAsserts = false;
         for (int n = 0; s != null; n++)
         {
@@ -401,11 +401,11 @@ sealed class XsdSimpleTypeValidator
                 {
                     // The patterns passed (they are checked first); the enumeration
                     // compares values, so "01 2" is the enumerated "1 2" of an xs:int list
-                    if (!"cvc-enumeration-valid".Equals(ex.Error .Code) ||
+                    if (!"cvc-enumeration-valid".Equals(ex.Error.Code) ||
                         !ListEnumMatch(s.facets, items, type.item, at, false, depth, version))
-                        throw ex;
+                        throw;
                 }
-            if (s.assertions.IsNotEmpty)
+            if (s.assertions.Count != 0)
                 hasAsserts = true;
             s = s.@base;
         }
@@ -415,10 +415,10 @@ sealed class XsdSimpleTypeValidator
         if (hasAsserts)
         {
             // $value is the sequence of typed items
-            XdmSequence value = XsdAssertions.TypedListValue(items, type.item, version);
+            XdmSequence typedValue = XsdAssertions.TypedListValue(items, type.item, version);
             int n = 0;
-            for (XsdSimpleType step = type; step != null && n <= MaxChain; step = step.@base, n++)
-                XsdAssertions.EvalSimpleAssertions(step.assertions, value);
+            for (XsdSimpleType? step = type; step != null && n <= MaxChain; step = step.@base, n++)
+                XsdAssertions.EvalSimpleAssertions(step.assertions, typedValue);
         }
     }
 
@@ -435,7 +435,7 @@ sealed class XsdSimpleTypeValidator
     /// </summary>
     private static void CheckUnionRecursive(XsdSimpleType type, string value, IXdmNode? at, HashSet<XsdSimpleType> active, int depth, XsdVersion version)
     {
-        XsdSimpleType accepting = null;
+        XsdSimpleType? accepting = null;
         active.Add(type);
         try
         {
@@ -453,7 +453,7 @@ sealed class XsdSimpleTypeValidator
                     accepting = member;
                     break;
                 }
-                catch (XsdInvalidException ex)
+                catch (XsdInvalidException)
                 {
                     // Next member
                 }
@@ -472,7 +472,7 @@ sealed class XsdSimpleTypeValidator
         // enumeration literal in its own first accepting member. Every union step
         // of the base chain contributes its facets and assertions.
         string memberValue = XsdWhiteSpace.Apply(accepting.CachedWhiteSpace, value);
-        XsdSimpleType step = type;
+        XsdSimpleType? step = type;
         for (int n = 0; step != null && step.variety == XsdVariety.Union; n++)
         {
             if (n > MaxChain)
@@ -484,19 +484,19 @@ sealed class XsdSimpleTypeValidator
             catch (XsdInvalidException ex)
             {
                 if (memberValue.Equals(value))
-                    throw ex;
+                    throw;
                 try
                 {
                     XsdFacetValidator.CheckPatternIn(step.facets, memberValue);
                 }
-                catch (XsdInvalidException ex2)
+                catch (XsdInvalidException)
                 {
                     throw ex;
                 }
             }
             if (step.facets.hasEnum && !UnionEnumMatch(step, value, at, accepting, depth, version))
                 throw XsdFacetValidator.EnumerationError(value);
-            if (step.assertions.IsNotEmpty)
+            if (step.assertions.Count != 0)
             {
                 // $value carries the accepting member's type, the items of a list
                 // member
@@ -522,14 +522,14 @@ sealed class XsdSimpleTypeValidator
     {
         // The base chain, walked iteratively: the deepest base is checked first
         List<XsdSimpleType> chain = new();
-        XsdSimpleType @delegate = null;
+        XsdSimpleType? @delegate = null;
         XsdSimpleType s = type;
         while (true)
         {
             if (chain.Count > MaxChain)
                 throw TooDeep();
             chain.Add(s);
-            XsdSimpleType @base = s.@base;
+            XsdSimpleType? @base = s.@base;
             if (@base == null)
                 break;
             if (@base == XsdSimpleType.Absent || @base == XsdSimpleType.Error || @base.variety != XsdVariety.Atomic)
@@ -543,7 +543,7 @@ sealed class XsdSimpleTypeValidator
             CheckInRecursive(@delegate, value, at, active, depth + 1, version);
         for (int i = chain.Count - 1; i >= 0; i--)
         {
-            XsdSimpleType level = chain.Get(i);
+            XsdSimpleType level = chain[i];
             AtomicType prim = level.CachedPrim;
             if (i == chain.Count - 1 && @delegate == null)
             {
@@ -553,9 +553,9 @@ sealed class XsdSimpleTypeValidator
                 if (at != null && (prim == AtomicType.QName || prim == AtomicType.Notation))
                     CheckQNamePrefixBound(value, prim, at);
             }
-            XsdSimpleType.ValidationCache levelCache = level.validationCache;
+            XsdSimpleType.ValidationCache? levelCache = level.validationCache;
             XsdFacetValidator.CheckIn(level.facets, levelCache != null ? levelCache.Bounds : null, value, prim, at);
-            if (level.assertions.IsNotEmpty)
+            if (level.assertions.Count != 0)
                 XsdAssertions.EvalSimpleAssertions(level.assertions, XsdAssertions.TypedAtomicValue(value, prim));
         }
     }
@@ -581,10 +581,10 @@ sealed class XsdSimpleTypeValidator
             throw XsdCompiler.Invalid("cvc-type", "xs:error has an empty value space");
         switch (type.variety)
         {
-            case List:
+            case XsdVariety.List:
                 CheckListRecursive(type, value, at, active, depth, version);
                 break;
-            case Union:
+            case XsdVariety.Union:
                 // A union that is being checked already is a member that accepts no
                 // value, which is what bounds a cyclic member list
                 if (active.Contains(type))
@@ -627,7 +627,7 @@ sealed class XsdSimpleTypeValidator
                 ValidateInRecursive(member, raw, null, active, 1, version);
                 return member;
             }
-            catch (XsdInvalidException ex)
+            catch (XsdInvalidException)
             {
                 // Next member
             }
@@ -654,12 +654,12 @@ sealed class XsdSimpleTypeValidator
             throw TooDeep();
         if (typeA.variety == XsdVariety.Union)
         {
-            XsdSimpleType member = FirstMember(typeA, a, version);
+            XsdSimpleType? member = FirstMember(typeA, a, version);
             return member != null && ValuesEqualRecursive(member, a, atA, typeB, b, atB, depth + 1, version);
         }
         if (typeB.variety == XsdVariety.Union)
         {
-            XsdSimpleType member = FirstMember(typeB, b, version);
+            XsdSimpleType? member = FirstMember(typeB, b, version);
             return member != null && ValuesEqualRecursive(typeA, a, atA, member, b, atB, depth + 1, version);
         }
         bool listA = typeA.variety == XsdVariety.List;
@@ -675,11 +675,11 @@ sealed class XsdSimpleTypeValidator
                 // Without an item type on both sides the items stay strings
                 if (typeA.item == null || typeB.item == null)
                 {
-                    if (!fa.Get(i).Equals(fb.Get(i)))
+                    if (!fa[i].Equals(fb[i]))
                         return false;
                     continue;
                 }
-                if (!ValuesEqualRecursive(typeA.item, fa.Get(i), atA, typeB.item, fb.Get(i), atB, depth + 1, version))
+                if (!ValuesEqualRecursive(typeA.item, fa[i], atA, typeB.item, fb[i], atB, depth + 1, version))
                     return false;
             }
             return true;
@@ -691,8 +691,8 @@ sealed class XsdSimpleTypeValidator
             List<string> items = XsdLexHelper.XmlFields(listA ? a : b);
             if (items.Count != 1 || list.item == null)
                 return false;
-            return listA ? ValuesEqualRecursive(list.item, items.Get(0), atA, typeB, b, atB, depth + 1, version)
-                                        : ValuesEqualRecursive(typeA, a, atA, list.item, items.Get(0), atB, depth + 1, version);
+            return listA ? ValuesEqualRecursive(list.item, items[0], atA, typeB, b, atB, depth + 1, version)
+                                        : ValuesEqualRecursive(typeA, a, atA, list.item, items[0], atB, depth + 1, version);
         }
         AtomicType primA = typeA.ResolvePrim();
         AtomicType primB = typeB.ResolvePrim();
@@ -732,10 +732,10 @@ sealed class XsdSimpleTypeValidator
                     return true;
         for (int enumCount = 0; enumCount < facets.enumeration.Count; enumCount++)
         {
-            string enumText = facets.enumeration.Get(enumCount);
-            IXdmNode enumScope = qNames && enumCount < facets.enumScope.Count ? facets.enumScope.Get(enumCount)
+            string enumText = facets.enumeration[enumCount];
+            IXdmNode? enumScope = qNames && enumCount < facets.enumScope.Count ? facets.enumScope[enumCount]
                                                                                                                                                                     : null;
-            XsdSimpleType enumMember = FirstMember(step, enumText, version);
+            XsdSimpleType? enumMember = FirstMember(step, enumText, version);
             if (enumMember != null &&
                 ValuesEqualRecursive(accepting, value, at, enumMember, enumText, enumScope, depth + 1, version))
                 return true;
@@ -759,7 +759,7 @@ sealed class XsdSimpleTypeValidator
     /// </summary>
     internal static void ValidateIn(XsdSimpleType type, string raw, IXdmNode? at, XsdVersion version)
     {
-        XsdSimpleType.ValidationCache cache = type.validationCache;
+        XsdSimpleType.ValidationCache? cache = type.validationCache;
         // Fast path: a chain of plain string types without facets or assertions
         // rejects no value, so neither the whiteSpace normalisation nor the walk
         // up the chain is needed (isEveryStringAccepted)

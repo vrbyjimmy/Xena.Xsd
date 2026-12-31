@@ -21,8 +21,15 @@
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
   </PropertyGroup>
 
+  <!-- Xena.XPath from NuGet; -p:XenaXPathProject=<path of Xena.XPath.csproj> builds against a local checkout instead -->
+  <ItemGroup Condition="'$(XenaXPathProject)' == ''">
+    <PackageReference Include="Xena.XPath" Version="1.1.0" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(XenaXPathProject)' != ''">
+    <ProjectReference Include="$(XenaXPathProject)" />
+  </ItemGroup>
+
   <ItemGroup>
-    <PackageReference Include="Xena.XPath" Version="1.0.0" />
     <InternalsVisibleTo Include="Xena.Xsd.Tests" />
   </ItemGroup>
 

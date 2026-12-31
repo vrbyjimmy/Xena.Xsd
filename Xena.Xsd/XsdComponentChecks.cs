@@ -32,7 +32,7 @@ sealed class XsdComponentChecks
     private static void PushReversed(List<XsdParticle> stack, List<XsdParticle> particles)
     {
         for (int i = particles.Count - 1; i >= 0; i--)
-            stack.Add(particles.Get(i));
+            stack.Add(particles[i]);
     }
 
     /// <summary>
@@ -46,8 +46,8 @@ sealed class XsdComponentChecks
             return false;
         for (int i = 0; i < a.alternatives.Count; ++i)
         {
-            XsdTypeAlternative x = a.alternatives.Get(i);
-            XsdTypeAlternative y = b.alternatives.Get(i);
+            XsdTypeAlternative x = a.alternatives[i];
+            XsdTypeAlternative y = b.alternatives[i];
             if (!x.rawTest.Equals(y.rawTest) || !TypeSignature(x.type).Equals(TypeSignature(y.type)))
                 return false;
         }
@@ -66,10 +66,10 @@ sealed class XsdComponentChecks
     {
         object sig = TypeSignature(decl.type);
         int alts = decl.alternatives.Count;
-        EdcEntry prev = sigs.Get(name);
-        if (prev != null && (!prev.Sig .Equals(sig) || prev.Alts != alts))
+        EdcEntry? prev = sigs.Get(name);
+        if (prev != null && (!prev.Sig.Equals(sig) || prev.Alts != alts))
             throw XsdCompiler.Invalid("cos-element-consistent", "inconsistent element declarations for " + name + " in one content model");
-        sigs.Put(name, new EdcEntry(sig, alts, decl));
+        sigs[name] = new EdcEntry(sig, alts, decl);
     }
 
     /// <summary>
@@ -82,25 +82,25 @@ sealed class XsdComponentChecks
     {
         if (root == null)
             return;
-        XsdSchema schema = this.c.schema;
+        XsdSchema? schema = this.c.schema;
         OrderedDictionary<XsdName, EdcEntry> sigs = new();
         List<XsdWildcard> wCs = new();
         HashSet<XsdModelGroup> seen = new();
         List<XsdParticle> stack = new();
         stack.Add(root);
-        while (stack.IsNotEmpty)
+        while (stack.Count != 0)
         {
             XsdParticle p = stack.RemoveLast();
             if (p.term is XsdElementDecl decl)
             {
                 AddEdc(sigs, decl.name, decl);
-                if (schema.elements.Get(decl.name) == decl)
+                if (schema!.elements.Get(decl.name) == decl)
                 {
                     // Substitution members take part, abstract ones included
                     HashSet<XsdName> seenMembers = new();
                     List<XsdName> heads = new();
                     heads.Add(decl.name);
-                    while (heads.IsNotEmpty)
+                    while (heads.Count != 0)
                     {
                         XsdName head = heads.RemoveLast();
                         foreach (var member in schema.SubstMembersOf(head))
@@ -123,14 +123,14 @@ sealed class XsdComponentChecks
         {
             if (XsdWildcard.ProcessSkip.Equals(wc.process))
                 continue;
-            foreach (var entry in sigs.EntrySet())
+            foreach (var entry in sigs)
             {
                 if (!wc.Matches(entry.Key))
                     continue;
-                XsdElementDecl global = schema.elements.Get(entry.Key);
-                if (global == null || global == entry.Value .Decl)
+                XsdElementDecl? global = schema!.elements.Get(entry.Key);
+                if (global == null || global == entry.Value.Decl)
                     continue;
-                if (!TypeTablesEquivalent(entry.Value .Decl, global))
+                if (!TypeTablesEquivalent(entry.Value.Decl, global))
                     throw XsdCompiler.Invalid("cos-element-consistent", "element " +
                         entry.Key +
                         ": type table differs from the global declaration a wildcard match would be assessed against");
@@ -147,11 +147,11 @@ sealed class XsdComponentChecks
     {
         if (ct.baseType == null)
             return;
-        XsdSchema schema = this.c.schema;
+        XsdSchema? schema = this.c.schema;
         if (ct.kind != XsdContentKind.Simple)
         {
             // src-ct.1: a complexContent derivation must start from a complex type
-            if (ct.baseType is XsdSimpleType && !ct.derivation.IsEmpty)
+            if (ct.baseType is XsdSimpleType && ct.derivation.Length != 0)
                 throw XsdCompiler.Invalid("src-ct.1", "a complexContent derivation requires a complex-type base");
             if (ct.baseType is XsdComplexType b)
             {
@@ -171,7 +171,7 @@ sealed class XsdComponentChecks
                 // cos-ct-extends.1.4.3.2.2.1: an extension may not change mixedness
                 if (XsdDerivation.Extension.Equals(ct.derivation) &&
                     !b.IsAnyType &&
-                    (b.kind == XsdContentKind.Mixed || !IsEmptyParticle(schema.EffectiveParticle(b))))
+                    (b.kind == XsdContentKind.Mixed || !IsEmptyParticle(schema!.EffectiveParticle(b))))
                 {
                     bool derivedMixed = ct.kind == XsdContentKind.Mixed;
                     bool baseMixed = b.kind == XsdContentKind.Mixed;
@@ -192,17 +192,17 @@ sealed class XsdComponentChecks
             }
             return;
         }
-        if (ct.baseType is XsdComplexType b)
+        if (ct.baseType is XsdComplexType bct)
         {
-            if (b.kind == XsdContentKind.Simple)
+            if (bct.kind == XsdContentKind.Simple)
                 return;
             // src-ct.2.1.2: a restriction may also start from a mixed complex type
             // whose particle is emptiable
             if (XsdDerivation.Restriction.Equals(ct.derivation) &&
-                b.kind == XsdContentKind.Mixed &&
-                ParticleEmptiable(schema.EffectiveParticle(b), 0))
+                bct.kind == XsdContentKind.Mixed &&
+                ParticleEmptiable(schema!.EffectiveParticle(bct), 0))
                 return;
-            throw XsdCompiler.Invalid("src-ct.2.1", "simpleContent base " + b.name + " does not have simple content");
+            throw XsdCompiler.Invalid("src-ct.2.1", "simpleContent base " + bct.name + " does not have simple content");
         }
         if (ct.baseType is XsdSimpleType && XsdDerivation.Restriction.Equals(ct.derivation))
             throw XsdCompiler.Invalid("src-ct.2.1", "a simpleContent restriction requires a complex-type base");
@@ -211,7 +211,7 @@ sealed class XsdComponentChecks
     /// <summary>go-xslt <code>checkAllPlacement</code>: the placement half of cos-all-limited.</summary>
     private void CheckAllPlacement(XsdComplexType ct)
     {
-        XsdParticle root = ct.particle;
+        XsdParticle? root = ct.particle;
         if (root == null)
             return;
         if (root.term is XsdModelGroup rootMG && rootMG.compositor == XsdCompositor.All)
@@ -223,13 +223,13 @@ sealed class XsdComponentChecks
         HashSet<XsdModelGroup> seen = new();
         // Stack of (particle, parent group) pairs
         List<XsdParticle> stack = new();
-        List<XsdModelGroup> parents = new();
+        List<XsdModelGroup?> parents = new();
         stack.Add(root);
         parents.Add(null);
-        while (stack.IsNotEmpty)
+        while (stack.Count != 0)
         {
             XsdParticle p = stack.RemoveLast();
-            XsdModelGroup parent = parents.RemoveLast();
+            XsdModelGroup? parent = parents.RemoveLast();
             if (!(p.term is XsdModelGroup mg) || !seen.Add(mg))
                 continue;
             if (parent != null)
@@ -254,7 +254,7 @@ sealed class XsdComponentChecks
             }
             for (int i = mg.particles.Count - 1; i >= 0; i--)
             {
-                stack.Add(mg.particles.Get(i));
+                stack.Add(mg.particles[i]);
                 parents.Add(mg);
             }
         }
@@ -267,7 +267,7 @@ sealed class XsdComponentChecks
             return;
         if (!(ct.baseType is XsdComplexType @base))
             return;
-        XsdParticle baseP = this.c.schema.EffectiveParticle(@base);
+        XsdParticle? baseP = this.c.schema!.EffectiveParticle(@base);
         if (IsEmptyAsWritten(baseP) || IsEmptyAsWritten(ct.particle))
             return;
         bool baseAll = IsAllParticle(baseP);
@@ -280,7 +280,7 @@ sealed class XsdComponentChecks
         }
         if (baseAll && derAll)
         {
-            if (baseP.min != ct.particle.min)
+            if (baseP!.min != ct.particle!.min)
                 throw XsdCompiler.Invalid("cos-all-limited", "an xs:all extending an xs:all must repeat its minOccurs");
         }
         else
@@ -321,7 +321,7 @@ sealed class XsdComponentChecks
     /// </summary>
     private static bool WcUnionExpressible10(XsdWildcard a, XsdWildcard b)
     {
-        if (a.parts.IsNotEmpty || b.parts.IsNotEmpty)
+        if (a.parts.Count != 0 || b.parts.Count != 0)
             return true;
         return !Inexpressible(a, b) && !Inexpressible(b, a);
     }
@@ -337,9 +337,9 @@ sealed class XsdComponentChecks
     {
         return q.term is XsdWildcard w &&
             q.max == XsdConstants.Unbounded &&
-            XsdRestrictionChecker.NsSubset(own.wildcard, w, version) &&
-            WcNameSubsetOK(own.wildcard, w) &&
-            XsdWildcard.ProcessRank(own.wildcard.process) >= XsdWildcard.ProcessRank(w.process);
+            XsdRestrictionChecker.NsSubset(own.wildcard!, w, version) &&
+            WcNameSubsetOK(own.wildcard!, w) &&
+            XsdWildcard.ProcessRank(own.wildcard!.process) >= XsdWildcard.ProcessRank(w.process);
     }
 
     /// <summary>
@@ -348,16 +348,16 @@ sealed class XsdComponentChecks
     /// </summary>
     private bool BaseAdmitsOpenWildcard(XsdComplexType @base, XsdOpenContent? own)
     {
-        XsdParticle p = this.c.schema.EffectiveParticle(@base);
+        XsdParticle? p = this.c.schema!.EffectiveParticle(@base);
         if (p == null || own == null || own.wildcard == null)
             return false;
-        List<XsdParticle> items = new(p);
+        List<XsdParticle> items = [p];
         if (p.term is XsdModelGroup mg && p.max == 1 && mg.compositor != XsdCompositor.All)
             items = mg.particles;
-        if (items.IsEmpty)
+        if (items.Count == 0)
             return false;
         if (XsdOpenContent.ModeSuffix.Equals(own.mode))
-            return Covers(items.LastOrNull, own, this.c.version);
+            return Covers(items.LastOrNull()!, own, this.c.version);
         foreach (var q in items)
             if (!Covers(q, own, this.c.version))
                 return false;
@@ -372,8 +372,8 @@ sealed class XsdComponentChecks
     {
         if (!(ct.baseType is XsdComplexType @base))
             return;
-        XsdOpenContent baseEff = this.c.schema.EffectiveOpenContent(@base);
-        XsdOpenContent own = ct.openContent;
+        XsdOpenContent? baseEff = this.c.schema!.EffectiveOpenContent(@base);
+        XsdOpenContent? own = ct.openContent;
         if (own == null || XsdOpenContent.ModeNone.Equals(own.mode) || own.wildcard == null)
             return;
         if (XsdDerivation.Restriction.Equals(ct.derivation))
@@ -445,8 +445,8 @@ sealed class XsdComponentChecks
         if (depth > 32)
             return true;
 
-        XsdSimpleType bs = @base is XsdSimpleType x ? x : null;
-        XsdSimpleType ds = derived is XsdSimpleType x ? x : null;
+        XsdSimpleType? bs = @base as XsdSimpleType;
+        XsdSimpleType? ds = derived as XsdSimpleType;
         if (bs == null && ds == null)
         {
             // Complex vs complex: the named derived chain must reach the named base
@@ -471,7 +471,7 @@ sealed class XsdComponentChecks
         {
             // Base simple, derived complex: the complex chain must reach a simple
             // type deriving from the base
-            IXsdType cur = derived;
+            IXsdType? cur = derived;
             for (int n = 0; n < MaxChain; n++)
             {
                 if (cur is XsdComplexType ct)
@@ -501,7 +501,7 @@ sealed class XsdComponentChecks
             return bc.IsAnyType;
         }
         // Both simple: the base itself on the derived restriction chain
-        XsdSimpleType s = ds;
+        XsdSimpleType? s = ds;
         for (int n = 0; s != null && n < MaxChain; n++)
         {
             if (s == bs || (!s.name.IsZero && s.name.Equals(bs.name)))
@@ -520,9 +520,9 @@ sealed class XsdComponentChecks
             foreach (var member in bs.members)
                 if (TypeRestrictsFromDepth(ds, member, depth + 1, restrictionOnly))
                     return true;
-            return bs.name.IsZero && bs.members.IsEmpty;
+            return bs.name.IsZero && bs.members.Count == 0;
         }
-        if (ds.variety != bs.variety)
+        if (ds!.variety != bs.variety)
             return false;
         // Same-variety list/union: derivation is only via the restriction chain
         if (bs.variety != XsdVariety.Atomic)
@@ -552,16 +552,16 @@ sealed class XsdComponentChecks
     /// </summary>
     private void CheckRestrictionAttributes(XsdComplexType ct, XsdComplexType @base)
     {
-        XsdSchema schema = this.c.schema;
-        if (ct.attrUses.IsNotEmpty)
+        XsdSchema? schema = this.c.schema;
+        if (ct.attrUses.Count != 0)
         {
-            XsdEffectiveAttributes baseAttrs = schema.EffectiveAttrs(@base);
+            XsdEffectiveAttributes baseAttrs = schema!.EffectiveAttrs(@base);
             Dictionary<XsdName, XsdAttributeUse> byName = new();
-            foreach (var bu in baseAttrs.Uses())
-                byName.Put(bu.decl.name, bu);
+            foreach (var bu in baseAttrs.Uses)
+                byName[bu.decl!.name] = bu;
             foreach (var use in ct.attrUses)
             {
-                XsdAttributeUse bu = byName.Get(use.decl.name);
+                XsdAttributeUse? bu = byName.GetValueOrDefault(use.decl!.name);
                 if (use.prohibited)
                 {
                     // derivation-ok-restriction.3: a required base use may not be removed
@@ -577,7 +577,7 @@ sealed class XsdComponentChecks
                 // derivation-ok-restriction 2.1.2: a redeclared use's type must be
                 // validly derived from the base use's (provable cases only)
                 if (bu != null &&
-                    bu.decl.type != null &&
+                    bu.decl!.type != null &&
                     !TypeRestrictsFrom(use.decl.type, bu.decl.type))
                     throw XsdCompiler.Invalid("derivation-ok-restriction", "attribute " +
                         use.decl.name +
@@ -592,7 +592,7 @@ sealed class XsdComponentChecks
                 // must be admitted by the base's attribute wildcard
                 if (bu == null)
                 {
-                    XsdWildcard bw = baseAttrs.Wildcard();
+                    XsdWildcard? bw = baseAttrs.Wildcard;
                     if (bw == null || !bw.Matches(use.decl.name))
                         throw XsdCompiler.Invalid("derivation-ok-restriction.2.2", "attribute " +
                             use.decl.name +
@@ -601,10 +601,10 @@ sealed class XsdComponentChecks
             }
         }
         // The restriction's own attribute wildcard may only narrow the base's
-        XsdWildcard rw = ct.attrWildcard;
+        XsdWildcard? rw = ct.attrWildcard;
         if (rw != null)
         {
-            XsdWildcard bw = schema.EffectiveAttrs(@base).Wildcard();
+            XsdWildcard? bw = schema!.EffectiveAttrs(@base).Wildcard;
             if (bw == null ||
                 !XsdRestrictionChecker.NsSubset(rw, bw, this.c.version) ||
                 XsdWildcard.ProcessRank(rw.process) < XsdWildcard.ProcessRank(bw.process) ||
@@ -620,7 +620,7 @@ sealed class XsdComponentChecks
     /// </summary>
     private void FillWildcardSiblings(XsdParticle? root, XsdOpenContent? oc)
     {
-        XsdSchema schema = this.c.schema;
+        XsdSchema? schema = this.c.schema;
         List<XsdWildcard> wCs = new();
         List<XsdName> names = new();
         if (oc != null && oc.wildcard != null && oc.wildcard.notSibling)
@@ -630,19 +630,19 @@ sealed class XsdComponentChecks
             HashSet<XsdModelGroup> seen = new();
             List<XsdParticle> stack = new();
             stack.Add(root);
-            while (stack.IsNotEmpty)
+            while (stack.Count != 0)
             {
                 XsdParticle q = stack.RemoveLast();
                 if (q.term is XsdElementDecl decl)
                 {
                     names.Add(decl.name);
-                    if (schema.elements.Get(decl.name) == decl)
+                    if (schema!.elements.Get(decl.name) == decl)
                     {
                         // A global reference admits its substitutes too
                         HashSet<XsdName> visited = new();
                         List<XsdName> heads = new();
                         heads.Add(decl.name);
-                        while (heads.IsNotEmpty)
+                        while (heads.Count != 0)
                         {
                             XsdName head = heads.RemoveLast();
                             foreach (var member in schema.SubstMembersOf(head))
@@ -668,7 +668,7 @@ sealed class XsdComponentChecks
         }
         foreach (var wc in wCs)
         {
-            wc.notNames.AddAll(names);
+            wc.notNames.AddRange(names);
             // Filled once; a shared group keeps its first scope
             wc.notSibling = false;
         }
@@ -683,7 +683,7 @@ sealed class XsdComponentChecks
         if (type is XsdSimpleType st)
         {
             if (st.baseBuiltin && st.name.IsZero && !st.facets.Any())
-                return "b:" + (st.prim == null ? "" : st.prim.LocalName);
+                return "b:" + (st.prim == null ? "" : st.prim.Value.LocalName);
             if (!st.name.IsZero)
                 return "s:" + st.name;
             return st;
@@ -709,18 +709,18 @@ sealed class XsdComponentChecks
         HashSet<XsdModelGroup> seen = new();
         List<XsdParticle> stack = new();
         stack.Add(root);
-        while (stack.IsNotEmpty)
+        while (stack.Count != 0)
         {
             XsdParticle p = stack.RemoveLast();
             if (p.term is XsdElementDecl decl)
             {
                 object sig = TypeSignature(decl.type);
-                object prev = sigs.Get(decl.name);
+                object? prev = sigs.GetValueOrDefault(decl.name);
                 if (prev != null && !prev.Equals(sig))
                     throw XsdCompiler.Invalid("", "inconsistent element declarations for " +
                         decl.name +
                         " in one content model");
-                sigs.Put(decl.name, sig);
+                sigs[decl.name] = sig;
             }
             else
                 if (p.term is XsdModelGroup mg && seen.Add(mg))
@@ -733,7 +733,7 @@ sealed class XsdComponentChecks
     /// cyclically in XSD 1.0 (src-attribute_group.3). XSD 1.1 allows it (section 3.6.2.1): the groups
     /// of a cycle are completed by .closeAttrGroups with the graph returned here.
     /// </summary>
-    internal static Dictionary<XsdName, List<XsdName>>? CheckAttrGroupCycles(List<XsdSchemaDocument> docs, XsdVersion version)
+    internal static OrderedDictionary<XsdName, List<XsdName>>? CheckAttrGroupCycles(List<XsdSchemaDocument> docs, XsdVersion version)
     {
         OrderedDictionary<XsdName, List<XsdName>> graph = new();
         foreach (var sd in docs)
@@ -741,14 +741,14 @@ sealed class XsdComponentChecks
             {
                 if (!XsdNodes.IsXS(child, "attributeGroup"))
                     continue;
-                string name = XsdNodes.Attr(child, "name");
+                string? name = XsdNodes.Attr(child, "name");
                 if (name == null)
                     continue;
                 XsdName self = new XsdName(sd.tns, XsdWhiteSpace.CollapseText(name));
                 foreach (var sub in XsdNodes.Children(child))
                     if (XsdNodes.IsXS(sub, "attributeGroup"))
                     {
-                        string @ref = XsdNodes.Attr(sub, "ref");
+                        string? @ref = XsdNodes.Attr(sub, "ref");
                         if (@ref != null)
                             graph.ComputeIfAbsent(self, k => new()).Add(XsdNodes.ResolveQName(sub, @ref));
                     }
@@ -761,25 +761,25 @@ sealed class XsdComponentChecks
                 continue;
             List<XsdName> path = new();
             List<int> next = new();
-            colour.Put(start, (1));
+            colour[start] = (1);
             path.Add(start);
             next.Add((0));
-            while (path.IsNotEmpty)
+            while (path.Count != 0)
             {
                 int top = path.Count - 1;
-                XsdName cur = path.Get(top);
-                List<XsdName> edges = graph.Get(cur);
-                int index = next.Get(top).Value;
+                XsdName cur = path[top];
+                List<XsdName>? edges = graph.Get(cur);
+                int index = next[top];
                 if (edges == null || index >= edges.Count)
                 {
-                    colour.Put(cur, (2));
+                    colour[cur] = (2);
                     path.RemoveLast();
                     next.RemoveLast();
                     continue;
                 }
                 next.Set(top, (index + 1));
-                XsdName target = edges.Get(index);
-                int? state = colour.Get(target);
+                XsdName target = edges[index];
+                int? state = colour.GetValueOrDefault(target);
                 if (state != null && state.Value == 1)
                 {
                     if (version == XsdVersion.V10)
@@ -788,7 +788,7 @@ sealed class XsdComponentChecks
                 }
                 if (state == null)
                 {
-                    colour.Put(target, (1));
+                    colour[target] = (1);
                     path.Add(target);
                     next.Add((0));
                 }
@@ -804,43 +804,43 @@ sealed class XsdComponentChecks
     /// every group it reaches by references, at any remove. The groups are read as built and all are
     /// replaced at the end, so the order does not matter. Iterative.
     /// </summary>
-    internal static void CloseAttrGroups(Dictionary<XsdName, List<XsdName>> graph, Dictionary<XsdName, XsdAttributeGroup> attrGroups)
+    internal static void CloseAttrGroups(IDictionary<XsdName, List<XsdName>> graph, IDictionary<XsdName, XsdAttributeGroup> attrGroups)
     {
         Dictionary<XsdName, XsdAttributeGroup> closed = new();
-        foreach (var entry in attrGroups.EntrySet())
+        foreach (var entry in attrGroups)
         {
             List<XsdAttributeUse> uses = new();
             Dictionary<XsdName, XsdAttributeUse> byName = new();
-            XsdWildcard wc = null;
+            XsdWildcard? wc = null;
             HashSet<XsdName> seen = new();
-            List<XsdName> stack = new(entry.Key);
+            List<XsdName> stack = [entry.Key];
             seen.Add(entry.Key);
-            while (stack.IsNotEmpty)
+            while (stack.Count != 0)
             {
                 XsdName name = stack.RemoveLast();
-                XsdAttributeGroup ag = attrGroups.Get(name);
+                XsdAttributeGroup? ag = attrGroups.Get(name);
                 if (ag == null)
                     continue;
                 foreach (var use in ag.uses)
                 {
-                    XsdAttributeUse prev = byName.PutIfAbsent(use.decl.name, use);
+                    XsdAttributeUse? prev = byName.PutIfAbsent(use.decl!.name, use);
                     if (prev == null)
                         uses.Add(use);
                     else
                         if (prev != use)
                             throw XsdCompiler.Invalid("ct-props-correct.4", "duplicate attribute " + use.decl.name);
                 }
-                wc = XsdComponentParser.IntersectWildcards(wc, ag.wildcard, true);
-                List<XsdName> refs = graph.Get(name);
+                wc = XsdComponentParser.IntersectWildcards(wc, ag.wildcard, true)!;
+                List<XsdName>? refs = graph.Get(name);
                 if (refs != null)
                     foreach (XsdName @ref in refs)
                         if (seen.Add(@ref))
                             stack.Add(@ref);
             }
-            closed.Put(entry.Key, new XsdAttributeGroup(uses, wc));
+            closed[entry.Key] = new XsdAttributeGroup(uses, wc);
         }
-        foreach (var entry in closed.EntrySet())
-            attrGroups.Get(entry.Key).AssignFrom(entry.Value);
+        foreach (var entry in closed)
+            attrGroups.Get(entry.Key)!.AssignFrom(entry.Value);
     }
 
     /// <summary>
@@ -852,9 +852,9 @@ sealed class XsdComponentChecks
         // Named and anonymous complex types
         foreach (var ct in this.c.allCTs)
         {
-            if (!(ct.baseType is XsdComplexType @base) || ct.attrUses.IsEmpty)
+            if (!(ct.baseType is XsdComplexType @base) || ct.attrUses.Count == 0)
                 continue;
-            List<XsdAttributeUse> baseUses = this.c.schema.EffectiveAttrs(@base).Uses();
+            List<XsdAttributeUse> baseUses = this.c.schema!.EffectiveAttrs(@base).Uses;
             if (XsdDerivation.Extension.Equals(ct.derivation))
             {
                 // ct-props-correct.4: an extension has the attribute uses of its base
@@ -866,7 +866,7 @@ sealed class XsdComponentChecks
                             !du.prohibited &&
                             !bu.prohibited &&
                             du.decl != bu.decl &&
-                            du.decl.name.Equals(bu.decl.name))
+                            du.decl!.name.Equals(bu.decl!.name))
                             throw XsdCompiler.Invalid("ct-props-correct.4", "attribute " + du.decl.name + " is declared by the base type already");
                 continue;
             }
@@ -874,15 +874,15 @@ sealed class XsdComponentChecks
                 continue;
             Dictionary<XsdName, XsdAttributeUse> byName = new();
             foreach (var use in baseUses)
-                byName.Put(use.decl.name, use);
+                byName[use.decl!.name] = use;
             foreach (var du in ct.attrUses)
             {
-                XsdAttributeUse bu = byName.Get(du.decl.name);
+                XsdAttributeUse? bu = byName.GetValueOrDefault(du.decl!.name);
                 if (bu == null)
                     continue;
                 if (bu.hasFixed &&
                     (!du.hasFixed ||
-                    !XsdSimpleTypeValidator.SameFixed(bu.decl.type, du.@fixed, du.valueConstraintScope, bu.@fixed, bu.valueConstraintScope, this.c.version)))
+                    !XsdSimpleTypeValidator.SameFixed(bu.decl!.type, du.@fixed, du.valueConstraintScope, bu.@fixed, bu.valueConstraintScope, this.c.version)))
                     throw XsdCompiler.Invalid("", "attribute " + du.decl.name.Local + " must keep the base fixed value");
                 if (bu.required && !du.required)
                     throw XsdCompiler.Invalid("", "required attribute " +
@@ -901,7 +901,7 @@ sealed class XsdComponentChecks
         // Named and anonymous complex types
         foreach (var ct in this.c.allCTs)
         {
-            if (ct.derivation.IsEmpty)
+            if (ct.derivation.Length == 0)
                 continue;
             if (ct.baseType is XsdComplexType @base && @base.final.Contains(ct.derivation))
                 throw XsdCompiler.Invalid("", "derivation by " + ct.derivation + " from a final base type is not allowed");
@@ -918,7 +918,7 @@ sealed class XsdComponentChecks
         if (particle == null)
             return true;
         if (particle.term is XsdModelGroup mg)
-            return mg.particles.IsEmpty;
+            return mg.particles.Count == 0;
         return false;
     }
 
@@ -935,7 +935,7 @@ sealed class XsdComponentChecks
             return true;
         return particle.term is XsdModelGroup mg &&
             !particle.groupRef &&
-            mg.particles.IsEmpty &&
+            mg.particles.Count == 0 &&
             (mg.compositor != XsdCompositor.Choice || particle.min == 0);
     }
 
@@ -990,7 +990,7 @@ sealed class XsdComponentChecks
             return true;
         if (!(particle.term is XsdModelGroup mg))
             return false;
-        if (mg.particles.IsEmpty)
+        if (mg.particles.Count == 0)
             return true;
         if (mg.compositor == XsdCompositor.Choice)
         {
@@ -1046,15 +1046,15 @@ sealed class XsdComponentChecks
     {
         if (!this.c.IsXsd11 || @base.IsAnyType)
             return false;
-        XsdSchema schema = this.c.schema;
-        XsdContentSubset subset = new XsdContentSubset(schema, rc);
-        switch (subset.ContentSubset(ct.particle, schema.EffectiveOpenContent(ct), baseP, schema.EffectiveOpenContent(@base)))
+        XsdSchema? schema = this.c.schema;
+        XsdContentSubset subset = new XsdContentSubset(schema!, rc);
+        switch (subset.ContentSubset(ct.particle, schema!.EffectiveOpenContent(ct), baseP, schema.EffectiveOpenContent(@base)))
         {
-            case SubsetAnswer.No:
+            case XsdContentSubset.SubsetAnswer.No:
                 throw XsdCompiler.Invalid("", "content model is not a valid restriction of base type " +
                     @base.name +
                                                                               subset.Refusal);
-            case SubsetAnswer.Yes:
+            case XsdContentSubset.SubsetAnswer.Yes:
                 // As go-xslt: the suite has particlesK006 (a sequence that restricts an
                 // optional xs:all by making its required member optional) invalid in
                 // 1.1 too, so that case is left to the particle comparison
@@ -1082,7 +1082,7 @@ sealed class XsdComponentChecks
     /// </summary>
     internal void CheckAllRestrictions()
     {
-        XsdSchema schema = this.c.schema;
+        XsdSchema? schema = this.c.schema;
         foreach (var ct in this.c.allCTs)
         {
             CheckAllLimited(ct);
@@ -1093,17 +1093,17 @@ sealed class XsdComponentChecks
                 CheckOpenContentDerivation(ct);
             // EDC must also hold on the post-extension content model
             if (XsdDerivation.Extension.Equals(ct.derivation))
-                CheckElementConsistency(schema.EffectiveParticle(ct));
+                CheckElementConsistency(schema!.EffectiveParticle(ct));
             // 1.1 EDC additions over the effective model
             if (this.c.IsXsd11)
-                CheckElementConsistency11(schema.EffectiveParticle(ct));
+                CheckElementConsistency11(schema!.EffectiveParticle(ct));
             // XSD 1.0 Attribute Wildcard Union expressibility (errata E1-10)
             if (this.c.IsXsd10 &&
                 XsdDerivation.Extension.Equals(ct.derivation) &&
                 ct.attrWildcard != null &&
                 ct.baseType is XsdComplexType extBase)
             {
-                XsdWildcard bw = schema.EffectiveAttrs(extBase).Wildcard();
+                XsdWildcard? bw = schema!.EffectiveAttrs(extBase).Wildcard;
                 if (bw != null && !WcUnionExpressible10(ct.attrWildcard, bw))
                     throw XsdCompiler.Invalid("src-ct", "the attribute wildcard union of " +
                         ct.name +
@@ -1113,7 +1113,7 @@ sealed class XsdComponentChecks
                 continue;
             if (!(ct.baseType is XsdComplexType @base))
                 continue;
-            XsdParticle baseP = schema.EffectiveParticle(@base);
+            XsdParticle? baseP = schema!.EffectiveParticle(@base);
             XsdRestrictionChecker rc = new XsdRestrictionChecker(schema);
             if (!ContentRestrictsBySubset(ct, @base, baseP, rc))
             {
@@ -1145,11 +1145,11 @@ sealed class XsdComponentChecks
             inPath.Add(start);
             path.Add(start);
             next.Add((0));
-            while (path.IsNotEmpty)
+            while (path.Count != 0)
             {
                 int top = path.Count - 1;
-                XsdModelGroup cur = path.Get(top);
-                int index = next.Get(top).Value;
+                XsdModelGroup cur = path[top];
+                int index = next[top];
                 if (index >= cur.particles.Count)
                 {
                     inPath.Remove(cur);
@@ -1159,7 +1159,7 @@ sealed class XsdComponentChecks
                     continue;
                 }
                 next.Set(top, (index + 1));
-                if (!(cur.particles.Get(index).term is XsdModelGroup sub))
+                if (!(cur.particles[index].term is XsdModelGroup sub))
                     continue;
                 if (inPath.Contains(sub))
                     throw XsdCompiler.Invalid("", "circular group reference");
@@ -1189,11 +1189,11 @@ sealed class XsdComponentChecks
     /// </summary>
     internal void CheckSubstitutionGroups()
     {
-        XsdSchema schema = this.c.schema;
-        foreach (var entry in schema.substMembers.EntrySet())
+        XsdSchema? schema = this.c.schema;
+        foreach (var entry in schema!.substMembers)
         {
             XsdName headName = entry.Key;
-            XsdElementDecl head = schema.elements.Get(headName);
+            XsdElementDecl? head = schema.elements.Get(headName);
             if (head == null || head.type == null)
                 continue;
             foreach (var member in entry.Value)

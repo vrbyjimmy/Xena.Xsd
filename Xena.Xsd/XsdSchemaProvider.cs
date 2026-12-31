@@ -52,14 +52,14 @@ public sealed class XsdSchemaProvider : IXdmSchemaProvider
     {
         try
         {
-            if (!UriScheme.Matcher(systemID).Find())
-                return systemID.ToAbsolutePath().Normalize();
-            Uri uri = Uri.Create(systemID);
+            if (!UriScheme.IsMatch(systemID))
+                return Path.GetFullPath(systemID);
+            var uri = new Uri(systemID);
             if (!"file".Equals(uri.Scheme, StringComparison.OrdinalIgnoreCase))
                 return null;
-            return uri.ToAbsolutePath().Normalize();
+            return Path.GetFullPath(uri.LocalPath);
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is ArgumentException or UriFormatException or NotSupportedException or PathTooLongException)
         {
             throw new XdmSchemaException("Invalid schema location '" + systemID + "'", ex);
         }
@@ -74,13 +74,13 @@ public sealed class XsdSchemaProvider : IXdmSchemaProvider
     /// </summary>
     private static XsdSchemaSource ToSource(XdmSchemaSource source)
     {
-        string path = source.SystemId == null ? null : ToPath(source.SystemId);
-        if (source.Text() != null)
+        string? path = source.SystemId == null ? null : ToPath(source.SystemId);
+        if (source.Text != null)
         {
             // The base of an inline schema may be a directory (xml:base="dir/"): its
             // references resolve inside it, not beside it
-            string baseDir = path == null ? null : source.SystemId.EndsWith('/') ? path : Path.GetDirectoryName(path);
-            return XsdSchemaSource.OfText(source.Text(), baseDir);
+            string? baseDir = path == null ? null : source.SystemId!.EndsWith('/') ? path : Path.GetDirectoryName(path);
+            return XsdSchemaSource.OfText(source.Text, baseDir);
         }
         if (path == null)
             throw new XdmSchemaException("Cannot read the schema document " + source.SystemId, new IOException("Only local files are read"));
@@ -106,7 +106,7 @@ public sealed class XsdSchemaProvider : IXdmSchemaProvider
     /// the processor does not support are both reported as
     /// XdmSchemaException.
     /// </summary>
-    public IXdmSchemaSet Compile(List<XdmSchemaSource> sources)
+    public IXdmSchemaSet Compile(IReadOnlyList<XdmSchemaSource> sources)
     {
         return Compile(sources, true);
     }
@@ -117,7 +117,7 @@ public sealed class XsdSchemaProvider : IXdmSchemaProvider
     /// As .compile(List), with referenced documents read through
     /// XsdFileAccess.LOCAL_FILES or XsdFileAccess.NONE.
     /// </summary>
-    public IXdmSchemaSet Compile(List<XdmSchemaSource> sources, bool readReferencedFiles)
+    public IXdmSchemaSet Compile(IReadOnlyList<XdmSchemaSource> sources, bool readReferencedFiles)
     {
         List<XsdSchemaSource> documents = new();
         foreach (var source in sources)

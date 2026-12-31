@@ -17,7 +17,7 @@ sealed class XsdParticle
     /// The annotation of an xs:element particle (with documentation only),
     /// <code>null</code> when there is none.
     /// </summary>
-    internal List<XsdDocumentation> docs;
+    internal List<XsdDocumentation>? docs;
     /// <summary>
     /// <code>true</code> if the particle is written as
     /// <code>xs:group ref="..."</code> (see
@@ -43,7 +43,7 @@ sealed class XsdParticle
         return "XsdParticle[" +
             this.min +
             ".." +
-            (this.max == XsdConstants.Unbounded ? "unbounded" : Convert.ToString(max)) +
+            (this.max == XsdConstants.Unbounded ? "unbounded" : max.ToString(CultureInfo.InvariantCulture)) +
             " " +
             this.term +
             "]";

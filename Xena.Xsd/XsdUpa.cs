@@ -34,14 +34,14 @@ sealed class XsdUpa
     private sealed class Unfolder
     {
         private Dictionary<XsdModelGroup, XsdParticle> active = new();
-        private int budget = UnfoldBudget;
+        internal int budget = UnfoldBudget;
         /// <summary>
         /// Per particle of a second copy of a group written out twice, its twin in
         /// the first copy; <code>null</code> while no group was written out twice.
         /// </summary>
-        private Dictionary<XsdParticle, XsdParticle> twins;
+        internal Dictionary<XsdParticle, XsdParticle>? twins;
         /// <summary>The unfolded model, or the original when the budget ran out.</summary>
-        private XsdParticle result;
+        internal XsdParticle? result;
 
         /// <summary>
         /// go-xslt <code>pair</code>: record the particles of a copy as the twins of
@@ -50,16 +50,16 @@ sealed class XsdUpa
         private void Pair(XsdParticle first, XsdParticle second, HashSet<XsdModelGroup> open, int depth)
         {
             XsdModelLimits.CheckDepth(depth);
-            XsdParticle orig = this.twins.Get(first);
+            XsdParticle? orig = this.twins!.GetValueOrDefault(first);
             XsdParticle a = orig != null ? orig : first;
-            this.twins.Put(second, a);
+            this.twins![second] = a;
             if (!(a.term is XsdModelGroup ga) ||
                 !(second.term is XsdModelGroup gb) ||
                 !open.Add(gb))
                 return;
             int count = Math.Min(ga.particles.Count, gb.particles.Count);
             for (int i = 0; i < count; i++)
-                Pair(ga.particles.Get(i), gb.particles.Get(i), open, depth + 1);
+                Pair(ga.particles[i], gb.particles[i], open, depth + 1);
         }
 
         /// <summary>
@@ -88,17 +88,17 @@ sealed class XsdUpa
                 // particle is the twin of its original, which is one particle of the
                 // schema, no competitor either
                 XsdParticle once = new XsdParticle(1, 1, fixedMG);
-                XsdParticle a = Unfold(once, depth + 1);
-                XsdParticle b = Unfold(once, depth + 1);
+                XsdParticle? a = Unfold(once, depth + 1);
+                XsdParticle? b = Unfold(once, depth + 1);
                 if (this.budget > 0)
                 {
                     if (this.twins == null)
                         this.twins = new();
-                    Pair(a, b, Collections.NewSetFromMap(new()), depth + 1);
+                    Pair(a!, b!, new(ReferenceEqualityComparer.Instance), depth + 1);
                 }
                 XsdModelGroup seq = new XsdModelGroup(XsdCompositor.Sequence);
-                seq.particles.Add(a);
-                seq.particles.Add(b);
+                seq.particles.Add(a!);
+                seq.particles.Add(b!);
                 return new XsdParticle(1, 1, seq);
             }
             if (this.budget <= 0)
@@ -107,16 +107,16 @@ sealed class XsdUpa
             XsdParticle @new = new XsdParticle(particle.min, particle.max, particle.term);
             if (!(particle.term is XsdModelGroup mg))
                 return @new;
-            XsdParticle prev = this.active.Get(mg);
+            XsdParticle? prev = this.active.GetValueOrDefault(mg);
             if (prev != null)
                 return prev;
-            this.active.Put(mg, @new);
+            this.active[mg] = @new;
             try
             {
                 XsdModelGroup newMG = new XsdModelGroup(mg.compositor);
                 @new.term = newMG;
                 foreach (var sub in mg.particles)
-                    newMG.particles.Add(Unfold(sub, depth + 1));
+                    newMG.particles.Add(Unfold(sub, depth + 1)!);
                 return @new;
             }
             finally
@@ -179,7 +179,7 @@ sealed class XsdUpa
     private static Unfolder UnfoldImpl(XsdParticle root)
     {
         Unfolder unfolder = new Unfolder();
-        XsdParticle unfolded = unfolder.Unfold(root, 0);
+        XsdParticle? unfolded = unfolder.Unfold(root, 0);
         // Budget exhausted: check the shared tree, as go-xslt does
         if (unfolder.budget <= 0 || unfolded == null)
         {
@@ -258,7 +258,7 @@ sealed class XsdUpa
                 {
                     for (int i = mg.particles.Count - 1; i >= 0; i--)
                     {
-                        XsdParticle sub = mg.particles.Get(i);
+                        XsdParticle sub = mg.particles[i];
                         Last(sub, @out, seen, depth + 1);
                         if (!UpaNullable(sub))
                             break;
@@ -297,7 +297,7 @@ sealed class XsdUpa
 
     private static void AddFollow(Dictionary<XsdParticle, List<XsdParticle>> follow, XsdParticle from, List<XsdParticle> to)
     {
-        follow.ComputeIfAbsent(from, k => new()).AddAll(to);
+        follow.ComputeIfAbsent(from, k => new()).AddRange(to);
     }
 
     /// <summary>
@@ -333,12 +333,12 @@ sealed class XsdUpa
                     case XsdCompositor.Sequence:
                         for (int i = 0; i < parts.Count; i++)
                         {
-                            List<XsdParticle> lastI = LastOf(parts.Get(i));
+                            List<XsdParticle> lastI = LastOf(parts[i]);
                             List<XsdParticle> firstNext = new();
                             for (int j = i + 1; j < parts.Count; j++)
                             {
-                                First(parts.Get(j), firstNext, new(), 0);
-                                if (!UpaNullable(parts.Get(j)))
+                                First(parts[j], firstNext, new(), 0);
+                                if (!UpaNullable(parts[j]))
                                     break;
                             }
                             foreach (var last in lastI)
@@ -349,12 +349,12 @@ sealed class XsdUpa
                         // In an all group any member may follow any other
                         for (int i = 0; i < parts.Count; i++)
                         {
-                            List<XsdParticle> lastI = LastOf(parts.Get(i));
+                            List<XsdParticle> lastI = LastOf(parts[i]);
                             for (int j = 0; j < parts.Count; j++)
                             {
                                 if (i == j)
                                     continue;
-                                List<XsdParticle> firstJ = FirstOf(parts.Get(j));
+                                List<XsdParticle> firstJ = FirstOf(parts[j]);
                                 foreach (var last in lastI)
                                     AddFollow(follow, last, firstJ);
                             }
@@ -399,11 +399,11 @@ sealed class XsdUpa
     /// </summary>
     internal static HashSet<XsdName> UpaMatchNames(XsdSchema schema, XsdElementDecl decl, Dictionary<XsdElementDecl, HashSet<XsdName>> cache)
     {
-        HashSet<XsdName> cached = cache.Get(decl);
+        HashSet<XsdName>? cached = cache.GetValueOrDefault(decl);
         if (cached != null)
             return cached;
         HashSet<XsdName> names = new();
-        cache.Put(decl, names);
+        cache[decl] = names;
         if (!decl.@abstract)
             names.Add(decl.name);
         if (schema.elements.Get(decl.name) != decl)
@@ -411,7 +411,7 @@ sealed class XsdUpa
         HashSet<XsdName> seen = new();
         List<XsdName> stack = new();
         stack.Add(decl.name);
-        while (stack.IsNotEmpty)
+        while (stack.Count != 0)
         {
             XsdName head = stack.RemoveLast();
             foreach (var member in schema.SubstMembersOf(head))
@@ -436,7 +436,7 @@ sealed class XsdUpa
     /// </summary>
     internal static bool WildcardsOverlap(XsdWildcard a, XsdWildcard b)
     {
-        if (a.parts.IsNotEmpty || b.parts.IsNotEmpty)
+        if (a.parts.Count != 0 || b.parts.Count != 0)
             return false;
         bool aAny = XsdWildcard.NsAny.Equals(a.nsMode);
         bool bAny = XsdWildcard.NsAny.Equals(b.nsMode);
@@ -467,13 +467,13 @@ sealed class XsdUpa
         if (aOther)
         {
             foreach (var ns in b.namespaces)
-                if (!ns.Equals(a.targetNS) && !ns.IsEmpty)
+                if (!ns.Equals(a.targetNS) && ns.Length != 0)
                     return true;
             return false;
         }
         // b is "other", a is "list"
         foreach (var ns in a.namespaces)
-            if (!ns.Equals(b.targetNS) && !ns.IsEmpty)
+            if (!ns.Equals(b.targetNS) && ns.Length != 0)
                 return true;
         return false;
     }
@@ -498,7 +498,7 @@ sealed class XsdUpa
             set = new(rawSet.Count);
             foreach (var pos in rawSet)
             {
-                XsdParticle orig = twins.Get(pos);
+                XsdParticle? orig = twins.GetValueOrDefault(pos);
                 set.Add(orig != null ? orig : pos);
             }
         }
@@ -510,10 +510,10 @@ sealed class XsdUpa
             {
                 foreach (var name in UpaMatchNames(schema, decl, namesCache))
                 {
-                    XsdParticle prev = byName.Get(name);
+                    XsdParticle? prev = byName.GetValueOrDefault(name);
                     if (prev != null && prev != pos)
                         throw XsdInvalidException.Invalid("cos-nonambig", "content model is not deterministic (UPA): element " + name);
-                    byName.Put(name, pos);
+                    byName[name] = pos;
                 }
             }
             else
@@ -561,12 +561,12 @@ sealed class XsdUpa
         if (root == null)
             return;
         Unfolder unfolder = UnfoldImpl(root);
-        XsdParticle unfolded = unfolder.result;
-        Dictionary<XsdParticle, XsdParticle> twins = unfolder.twins;
+        XsdParticle? unfolded = unfolder.result;
+        Dictionary<XsdParticle, XsdParticle>? twins = unfolder.twins;
         Dictionary<XsdParticle, List<XsdParticle>> follow = new();
         Follow(unfolded, follow, new(), 0);
 
-        List<XsdParticle> first = FirstOf(unfolded);
+        List<XsdParticle> first = FirstOf(unfolded!);
         Dictionary<XsdElementDecl, HashSet<XsdName>> namesCache = new();
         NoCollision(schema, first, twins, namesCache);
         foreach (var set in follow.Values)

@@ -27,7 +27,7 @@ namespace Xena.Xsd;
 sealed class XsdContentSubset
 {
     /// <summary>A name or a namespace that no schema has (a NUL character).</summary>
-    internal static readonly string Unmentioned = string.ValueOf((char)0);
+    internal static readonly string Unmentioned = "\0";
     /// <summary>Pairs of state sets explored.</summary>
     private const int MaxPairs = 4000;
     /// <summary>Pairs times names.</summary>
@@ -77,7 +77,7 @@ sealed class XsdContentSubset
         /// <summary>The pairs that lead here, the first the one it was found from.</summary>
         internal readonly List<int> from = new();
         /// <summary>The child that led here first.</summary>
-        internal readonly XsdName by;
+        internal readonly XsdName? by;
         /// <summary>Whether the derived model can be finished from here.</summary>
         internal bool live;
 
@@ -92,18 +92,20 @@ sealed class XsdContentSubset
     /// <summary>The children of one content model, with its open content.</summary>
     private sealed class Run
     {
+        private readonly XsdContentSubset outer;
         private readonly XsdExplain.Nfa nfa;
         /// <summary>Open content of mode interleave.</summary>
-        private readonly XsdWildcard interleave;
+        private readonly XsdWildcard? interleave;
         /// <summary>Open content of mode suffix.</summary>
-        private readonly XsdWildcard suffix;
+        private readonly XsdWildcard? suffix;
 
-        internal Run(XsdExplain. Nfa nfa, XsdOpenContent? oc)
+        internal Run(XsdContentSubset outer, XsdExplain.Nfa nfa, XsdOpenContent? oc)
         {
+            this.outer = outer;
             this.nfa = nfa;
             bool open = oc != null && oc.wildcard != null && !XsdOpenContent.ModeNone.Equals(oc.mode);
-            this.interleave = open && XsdOpenContent.ModeInterleave.Equals(oc.mode) ? oc.wildcard : null;
-            this.suffix = open && !XsdOpenContent.ModeInterleave.Equals(oc.mode) ? oc.wildcard : null;
+            this.interleave = open && XsdOpenContent.ModeInterleave.Equals(oc!.mode) ? oc.wildcard : null!;
+            this.suffix = open && !XsdOpenContent.ModeInterleave.Equals(oc!.mode) ? oc.wildcard : null;
         }
 
         internal State Start()
@@ -115,7 +117,7 @@ sealed class XsdContentSubset
 
         internal bool Accepts(State state)
         {
-            return state.Tail || state.Set().Get(this.nfa.accept);
+            return state.Tail || state.Set.Get(this.nfa.accept);
         }
 
         /// <summary>
@@ -126,22 +128,22 @@ sealed class XsdContentSubset
         internal StepResult Step(State state, XsdName name)
         {
             List<IXsdTerm> takers = new();
-            if (!state.Set().IsEmpty)
+            if (!state.Set.IsEmpty)
             {
                 List<XsdExplain.Label> labels = new();
-                BitSet next = XsdExplain.StepValidationPath(this.schema, this.nfa, state.Set(), name, labels);
-                this.work += state.Set().Cardinality() + next.Cardinality();
+                BitSet next = XsdExplain.StepValidationPath(this.outer.schema, this.nfa, state.Set, name, labels);
+                this.outer.work += state.Set.Cardinality() + next.Cardinality();
                 if (!next.IsEmpty)
                 {
                     foreach (var label in labels)
-                        takers.Add(label.decl != null ? label.decl : label.wildcard);
+                        takers.Add(label.decl != null ? label.decl : label.wildcard!);
                     return new StepResult(new State(next, false), takers);
                 }
             }
             if (this.interleave != null && this.interleave.Matches(name))
             {
                 takers.Add(this.interleave);
-                return new StepResult(new State(state.Set(), false), takers);
+                return new StepResult(new State(state.Set, false), takers);
             }
             if (this.suffix != null && Accepts(state) && this.suffix.Matches(name))
             {
@@ -156,7 +158,7 @@ sealed class XsdContentSubset
     private readonly XsdRestrictionChecker rc;
     private long work;
     /// <summary>After ESubsetAnswer.NO: a shortest sequence the base refuses.</summary>
-    private List<XsdName> refused;
+    private List<XsdName>? refused;
 
     internal XsdContentSubset(XsdSchema schema, XsdRestrictionChecker rc)
     {
@@ -174,14 +176,14 @@ sealed class XsdContentSubset
         List<XsdWildcard> stack = new();
         HashSet<XsdWildcard> seen = new();
         stack.Add(wildcard);
-        while (stack.IsNotEmpty)
+        while (stack.Count != 0)
         {
             XsdWildcard w = stack.RemoveLast();
             if (!seen.Add(w))
                 continue;
-            stack.AddAll(w.parts);
-            names.AddAll(w.notNames);
-            names.AddAll(w.notDefNames);
+            stack.AddRange(w.parts);
+            names.UnionWith(w.notNames);
+            names.UnionWith(w.notDefNames);
             foreach (var ns in w.namespaces)
                 names.Add(new XsdName(ns, Unmentioned));
             foreach (var ns in w.notNS)
@@ -197,9 +199,9 @@ sealed class XsdContentSubset
     {
         List<XsdName> stack = new();
         stack.Add(head);
-        while (stack.IsNotEmpty)
+        while (stack.Count != 0)
         {
-            List<XsdElementDecl> members = this.schema.substMembers.Get(stack.RemoveLast());
+            List<XsdElementDecl>? members = this.schema.substMembers.Get(stack.RemoveLast());
             if (members != null)
                 foreach (var member in members)
                     if (names.Add(member.name))
@@ -218,7 +220,7 @@ sealed class XsdContentSubset
         HashSet<XsdModelGroup> groups = new();
         if (particle != null)
             stack.Add(particle);
-        while (stack.IsNotEmpty)
+        while (stack.Count != 0)
         {
             XsdParticle cur = stack.RemoveLast();
             if (cur.max == 0)
@@ -243,7 +245,7 @@ break;
                     if (groups.Add(mg))
                         // Reversed, so that the names come in the order of the model
                         for (int i = mg.particles.Count - 1; i >= 0; i--)
-                            stack.Add(mg.particles.Get(i));
+                            stack.Add(mg.particles[i]);
                 }
 break;
             }
@@ -281,8 +283,8 @@ break;
     /// </summary>
     private bool DeclSubsumes(XsdElementDecl baseIn, XsdElementDecl derivedIn, XsdName name)
     {
-        XsdElementDecl @base = baseIn.name.Equals(name) ? baseIn : this.schema.elements.Get(name);
-        XsdElementDecl derived = derivedIn.name.Equals(name) ? derivedIn : this.schema.elements.Get(name);
+        XsdElementDecl? @base = baseIn.name.Equals(name) ? baseIn : this.schema.elements.Get(name);
+        XsdElementDecl? derived = derivedIn.name.Equals(name) ? derivedIn : this.schema.elements.Get(name);
         return @base != null && derived != null && (@base == derived || this.rc.ElementRestrictsElement(derived, @base));
     }
 
@@ -298,7 +300,7 @@ break;
                 return true;
             if (derived is XsdWildcard dw)
                 return XsdWildcard.ProcessRank(dw.process) >= XsdWildcard.ProcessRank(bw.process);
-            XsdElementDecl global = this.schema.elements.Get(name);
+            XsdElementDecl? global = this.schema.elements.Get(name);
             if (global == null)
                 return XsdWildcard.ProcessLax.Equals(bw.process);
             return derived is XsdElementDecl de && DeclSubsumes(global, de, name);
@@ -319,43 +321,43 @@ break;
     }
 
     /// <summary>Compare the content model of a restriction with that of its base.</summary>
-    SubsetAnswer ContentSubset(XsdParticle? derived, XsdOpenContent? derivedOC, XsdParticle? @base, XsdOpenContent? baseOC)
+    internal SubsetAnswer ContentSubset(XsdParticle? derived, XsdOpenContent? derivedOC, XsdParticle? @base, XsdOpenContent? baseOC)
     {
         this.refused = null;
         this.work = 0;
-        List<XsdName> names = GetNames(derived, derivedOC, @base, baseOC);
+        List<XsdName>? names = GetNames(derived, derivedOC, @base, baseOC);
         if (names == null)
             return SubsetAnswer.Unknown;
-        XsdExplain.Nfa derivedNfa = XsdExplain.BuildSubsetNfa(derived);
-        XsdExplain.Nfa baseNfa = derivedNfa == null ? null : XsdExplain.BuildSubsetNfa(@base);
+        XsdExplain.Nfa? derivedNfa = XsdExplain.BuildSubsetNfa(derived);
+        XsdExplain.Nfa? baseNfa = derivedNfa == null ? null : XsdExplain.BuildSubsetNfa(@base);
         if (baseNfa == null)
             return SubsetAnswer.Unknown;
-        Run dr = new Run(derivedNfa, derivedOC);
-        Run br = new Run(baseNfa, baseOC);
+        Run dr = new Run(this, derivedNfa!, derivedOC);
+        Run br = new Run(this, baseNfa, baseOC);
         List<Pair> pairs = new();
         Dictionary<PairKey, int> known = new();
         Pair start = new Pair(dr.Start(), br.Start(), null);
         pairs.Add(start);
-        known.Put(new PairKey(start.derived, start.@base), (0));
+        known[new PairKey(start.derived, start.@base)] = (0);
         // Steps that clause 2 may not allow, as from and to indexes
         List<int[]> doubtful = new();
         int steps = 0;
         for (int i = 0; i < pairs.Count; i++)
         {
-            Pair pair = pairs.Get(i);
+            Pair pair = pairs[i];
             foreach (var name in names)
             {
                 if (++steps > MaxSteps)
                     return SubsetAnswer.Unknown;
                 StepResult ds = dr.Step(pair.derived, name);
-                if (ds.State().IsDead)
+                if (ds.State.IsDead)
                     continue;
-                StepResult bs = pair.@base.IsDead ? null : br.Step(pair.@base, name);
+                StepResult? bs = pair.@base.IsDead ? null : br.Step(pair.@base, name);
                 if (this.work > MaxWork)
                     return SubsetAnswer.Unknown;
-                State nb = bs == null || bs.State().IsDead ? State.Dead : bs.State();
-                PairKey key = new PairKey(ds.State(), nb);
-                int? to = known.Get(key);
+                State nb = bs == null || bs.State.IsDead ? State.Dead : bs.State;
+                PairKey key = new PairKey(ds.State, nb);
+                int? to = known.GetValueOrDefault(key);
                 int toCount;
                 if (to != null)
                     toCount = to.Value;
@@ -364,11 +366,11 @@ break;
                     toCount = pairs.Count;
                     if (toCount == MaxPairs)
                         return SubsetAnswer.Unknown;
-                    known.Put(key, (toCount));
-                    pairs.Add(new Pair(ds.State(), nb, name));
+                    known[key] = (toCount);
+                    pairs.Add(new Pair(ds.State, nb, name));
                 }
-                pairs.Get(toCount).from.Add((i));
-                if (!nb.IsDead && !BindingsSubsume(bs.Takers, ds.Takers, name))
+                pairs[toCount].from.Add((i));
+                if (!nb.IsDead && !BindingsSubsume(bs!.Takers, ds.Takers, name))
                     doubtful.Add(new int[] { i, toCount });
             }
         }
@@ -376,16 +378,16 @@ break;
         List<int> todo = new();
         for (int i = 0; i < pairs.Count; i++)
         {
-            Pair pair = pairs.Get(i);
+            Pair pair = pairs[i];
             if (dr.Accepts(pair.derived))
             {
                 if (pair.@base.IsDead || !br.Accepts(pair.@base))
                 {
                     // The way here, from the first pair each was found from: a shortest one
                     List<XsdName> refused = new();
-                    for (int j = i; j > 0; j = pairs.Get(j).from.FirstOrNull .Value)
-                        refused.Add(pairs.Get(j).by);
-                    Collections.Reverse(refused);
+                    for (int j = i; j > 0; j = pairs[j].from[0])
+                        refused.Add(pairs[j].by!);
+                    refused.Reverse();
                     this.refused = refused;
                     return SubsetAnswer.No;
                 }
@@ -393,10 +395,10 @@ break;
                 todo.Add((i));
             }
         }
-        while (todo.IsNotEmpty)
-            foreach (var from in pairs.Get(todo.RemoveLast().Value).from)
+        while (todo.Count != 0)
+            foreach (var from in pairs[todo.RemoveLast()].from)
             {
-                Pair prev = pairs.Get(from.Value);
+                Pair prev = pairs[from];
                 if (!prev.live)
                 {
                     prev.live = true;
@@ -404,19 +406,19 @@ break;
                 }
             }
         foreach (var step in doubtful)
-            if (pairs.Get(step[1]).live)
+            if (pairs[step[1]].live)
                 return SubsetAnswer.Unknown;
         return SubsetAnswer.Yes;
     }
 
 
-    string Refusal
+    internal string Refusal
     {
         get
         {
             if (this.refused == null)
                 return "";
-            if (this.refused.IsEmpty)
+            if (this.refused.Count == 0)
                 return ", which does not allow empty content";
             StringBuilder sb = new StringBuilder(", which does not allow the children ");
             for (int i = 0; i < this.refused.Count; i++)
@@ -428,7 +430,7 @@ break;
                 }
                 if (i > 0)
                     sb.Append(", ");
-                XsdName name = this.refused.Get(i);
+                XsdName name = this.refused[i];
                 if (!Unmentioned.Equals(name.Local))
                     sb.Append(name.ToString());
                 else

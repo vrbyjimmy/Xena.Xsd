@@ -24,7 +24,7 @@ public sealed class XsdSimpleTypeView : IXsdTypeDefinitionView
     public bool IsSimple => true;
 
     /// <summary>Get the documentation of the type.</summary>
-    public List<XsdDocumentation> Documentation => this.type.docs.Clone;
+    public List<XsdDocumentation> Documentation => this.type.docs.Clone();
 
     /// <summary>Get the constraining facets in force.</summary>
     public XsdFacetsView Facets
@@ -34,15 +34,15 @@ public sealed class XsdSimpleTypeView : IXsdTypeDefinitionView
             int? length = null;
             int? minLength = null;
             int? maxLength = null;
-            string minIncl = null;
-            string maxIncl = null;
-            string minExcl = null;
-            string maxExcl = null;
+            string? minIncl = null;
+            string? maxIncl = null;
+            string? minExcl = null;
+            string? maxExcl = null;
             int? totalDigits = null;
             int? fractionDigits = null;
             string explicitTZ = "";
             List<List<string>> patterns = new();
-            XsdSimpleType s = this.type;
+            XsdSimpleType? s = this.type;
             for (int n = 0; s != null && n < MaxChain; n++)
             {
                 XsdFacetSet f = s.facets;
@@ -64,11 +64,11 @@ public sealed class XsdSimpleTypeView : IXsdTypeDefinitionView
                     totalDigits = (f.totalDigits);
                 if (fractionDigits == null && f.hasFractionDigits)
                     fractionDigits = (f.fractionDigits);
-                if (explicitTZ.IsEmpty)
+                if (explicitTZ.Length == 0)
                     explicitTZ = f.explicitTZ;
                 // Every step's patterns must hold; base-most step last
                 foreach (var group in f.patternSrc)
-                    patterns.Add(group.Clone);
+                    patterns.Add(group.Clone());
                 s = s.@base;
             }
             return new XsdFacetsView(length, minLength, maxLength, minIncl, maxIncl, minExcl, maxExcl, totalDigits, fractionDigits, this.type.EffectiveWhiteSpace(), patterns, explicitTZ);
@@ -86,7 +86,7 @@ public sealed class XsdSimpleTypeView : IXsdTypeDefinitionView
     {
         try
         {
-            XsdSimpleTypeValidator.Validate(this.type, value, this.view.Schema .Version);
+            XsdSimpleTypeValidator.Validate(this.type, value, this.view.Schema.Version);
             return null;
         }
         catch (XsdInvalidException ex)
@@ -110,14 +110,14 @@ public sealed class XsdSimpleTypeView : IXsdTypeDefinitionView
                 AtomicType.Int => new string[] { "-2147483648", "2147483647" },
                 AtomicType.Short => new string[] { "-32768", "32767" },
                 AtomicType.Byte => new string[] { "-128", "127" },
-                AtomicType.NonNegativeInteger => new string[] { "0", null },
+                AtomicType.NonNegativeInteger => new string[] { "0", null! },
                 AtomicType.UnsignedLong => new string[] { "0", "18446744073709551615" },
                 AtomicType.UnsignedInt => new string[] { "0", "4294967295" },
                 AtomicType.UnsignedShort => new string[] { "0", "65535" },
                 AtomicType.UnsignedByte => new string[] { "0", "255" },
-                AtomicType.PositiveInteger => new string[] { "1", null },
-                AtomicType.NonPositiveInteger => new string[] { null, "0" },
-                AtomicType.NegativeInteger => new string[] { null, "-1" },
+                AtomicType.PositiveInteger => new string[] { "1", null! },
+                AtomicType.NonPositiveInteger => new string[] { null!, "0" },
+                AtomicType.NegativeInteger => new string[] { null!, "-1" },
                 _ => null,
         };
     }
@@ -145,9 +145,9 @@ public sealed class XsdSimpleTypeView : IXsdTypeDefinitionView
             if (!prim.IsDerivedFrom(AtomicType.Integer))
                 return declared;
 
-            string minIncl = declared.MinInclusive;
-            string maxIncl = declared.MaxInclusive;
-            string[] bounds = GetBuiltinBounds(prim);
+            string? minIncl = declared.MinInclusive;
+            string? maxIncl = declared.MaxInclusive;
+            string[]? bounds = GetBuiltinBounds(prim);
             if (bounds != null)
             {
                 if (minIncl == null && declared.MinExclusive == null)
@@ -187,11 +187,11 @@ public sealed class XsdSimpleTypeView : IXsdTypeDefinitionView
         {
             switch (this.type.variety)
             {
-                case List:
+                case XsdVariety.List:
                     if (this.type.item != null)
                         return new XsdSimpleTypeView(this.view, this.type.item).BuiltinBase;
                     return AnySimpleType;
-                case Union:
+                case XsdVariety.Union:
                     return AnySimpleType;
                 default:
                     AtomicType prim = this.type.ResolvePrim();
@@ -218,7 +218,7 @@ public sealed class XsdSimpleTypeView : IXsdTypeDefinitionView
         {
             List<XsdSimpleTypeView> ret = new();
             foreach (var member in this.type.members)
-                ret.Add(this.view.Simple(member));
+                ret.Add(this.view.Simple(member)!);
             return ret;
         }
     }
@@ -228,11 +228,11 @@ public sealed class XsdSimpleTypeView : IXsdTypeDefinitionView
     {
         get
         {
-            XsdSimpleType s = this.type;
+            XsdSimpleType? s = this.type;
             for (int n = 0; s != null && n < MaxChain; n++)
             {
                 if (s.facets.hasEnum)
-                    return s.facets.enumeration.Clone;
+                    return s.facets.enumeration.Clone();
                 s = s.@base;
             }
             return new();

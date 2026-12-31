@@ -144,7 +144,7 @@ sealed class XsdLexScan
         // '=' seen so far; nothing but '=' may follow the first
         int pad = 0;
         // The last base64 character, the one before any padding
-        char last = run > 0 ? value[run - 1] : 0;
+        char last = run > 0 ? value[run - 1] : '\0';
         for (int i = run; i < len; i++)
         {
             char c = value[i];
@@ -251,10 +251,10 @@ sealed class XsdLexScan
             day <= DateTimeCalendar.GetDaysInMonth(century * 100 + yearInCentury, month);
         if (prim == AtomicType.Date)
         {
-            ETriState timezone = TimezoneAtEnd(s, 10);
-            if (!timezone.IsDefined)
+            ETriState tz = TimezoneAtEnd(s, 10);
+            if (!tz.IsKnown)
                 return ETriState.Undefined;
-            return ETriState.ValueOf(dateOK && timezone.IsTrue);
+            return ETriState.ValueOf(dateOK && tz.IsTrue);
         }
         if (len < 19 || s[10] != 'T' || s[13] != ':' || s[16] != ':')
             return ETriState.Undefined;
@@ -280,7 +280,7 @@ sealed class XsdLexScan
                 return ETriState.Undefined;
         }
         ETriState timezone = TimezoneAtEnd(s, pos);
-        if (!timezone.IsDefined)
+        if (!timezone.IsKnown)
             return ETriState.Undefined;
         // Two digits of seconds are below 60 with any fraction
         bool timeOK = minute <= 59 &&

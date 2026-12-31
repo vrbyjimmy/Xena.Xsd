@@ -99,7 +99,7 @@ sealed class XsdContentMatcher
         /// When set, an interleave open-content wildcard (1.1): at any position,
         /// children it admits may be skipped over.
         /// </summary>
-        private readonly XsdWildcard open;
+        private readonly XsdWildcard? open;
         /// <summary>
         /// Pin an attribution per child index during the greedy left-to-right
         /// assignment (see XsdContentMatcher.greedyOpenAttribution).
@@ -113,7 +113,7 @@ sealed class XsdContentMatcher
         /// declaration.
         /// </summary>
         private int pinIndex = -1;
-        private XsdElementDecl pinDecl;
+        private XsdElementDecl? pinDecl;
 
         internal Matcher(XsdSchema schema, XsdName[] names, XsdWildcard? open, BitSet forceOpen, BitSet forceModel)
         {
@@ -155,7 +155,7 @@ sealed class XsdContentMatcher
         }
 
         /// <summary>._clo(int) applied to every position of a set.</summary>
-        private BitSet CloSet(BitSet positions)
+        internal BitSet CloSet(BitSet positions)
         {
             if (this.open == null)
                 return positions;
@@ -229,7 +229,7 @@ sealed class XsdContentMatcher
         /// </summary>
         private List<XsdParticle> AllMembersImpl(XsdModelGroup mg)
         {
-            List<XsdParticle> ret = AllMembers(mg);
+            List<XsdParticle>? ret = AllMembers(mg);
             if (ret != null)
                 return ret;
             this.exhausted = true;
@@ -240,7 +240,7 @@ sealed class XsdContentMatcher
         {
             for (int i = 0; i < members.Count; i++)
             {
-                XsdParticle sub = members.Get(i);
+                XsdParticle sub = members[i];
                 if (sub.term is XsdElementDecl decl &&
                     Room(sub, counts[i]) &&
                     this.schema.MatchesElementName(decl, name) &&
@@ -249,7 +249,7 @@ sealed class XsdContentMatcher
             }
             for (int i = 0; i < members.Count; i++)
             {
-                XsdParticle sub = members.Get(i);
+                XsdParticle sub = members[i];
                 if (sub.term is XsdWildcard wc &&
                     Room(sub, counts[i]) &&
                     wc.Matches(name) &&
@@ -294,7 +294,7 @@ sealed class XsdContentMatcher
                 cur++;
             }
             for (int i = 0; i < members.Count; i++)
-                if (counts[i] < members.Get(i).min)
+                if (counts[i] < members[i].min)
                     return new BitSet();
             BitSet ret = new BitSet();
             ret.Set(cur);
@@ -381,7 +381,7 @@ sealed class XsdContentMatcher
         internal BitSet Particle(XsdParticle particle, int start)
         {
             MKey key = new MKey(particle, start);
-            BitSet memo = this.memo.Get(key);
+            BitSet? memo = this.memo.GetValueOrDefault(key);
             if (memo != null)
                 return memo;
             // A cyclic (invalid) group reference: treat as no match
@@ -427,7 +427,7 @@ sealed class XsdContentMatcher
                     if (reps >= particle.min || termNull)
                         ends.Or(positions);
                 }
-                this.memo.Put(key, ends);
+                this.memo[key] = ends;
                 return ends;
             }
             finally
@@ -448,7 +448,7 @@ sealed class XsdContentMatcher
     {
         XsdName[] ret = new XsdName[kids.Count];
         for (int i = 0; i < ret.Length; i++)
-            ret[i] = XsdName.Of(kids.Get(i).Name);
+            ret[i] = XsdName.Of(kids[i].Name!);
         return ret;
     }
 
@@ -461,7 +461,7 @@ sealed class XsdContentMatcher
     internal static XsdMatchResult ContentMatches(XsdSchema schema, XsdParticle? particle, List<IXdmNode> kids)
     {
         if (particle == null)
-            return new XsdMatchResult(kids.IsEmpty, true);
+            return new XsdMatchResult(kids.Count == 0, true);
         // The matching cost of the position-set matcher scales ~O(P*N^2), so very
         // large instances go to the linear counting matcher instead: it decides
         // every name-deterministic model and returns no verdict for the rest
@@ -491,14 +491,14 @@ sealed class XsdContentMatcher
     /// </summary>
     private static XsdMatchResult MatchOpen(XsdSchema schema, XsdParticle? particle, XsdName[] names, XsdOpenContent? openContent, int pinIndex, XsdElementDecl? pinDecl)
     {
-        XsdWildcard wc = openContent == null ? null : openContent.wildcard;
+        XsdWildcard? wc = openContent == null ? null : openContent.wildcard;
         BitSet forceModel = new BitSet();
         if (pinIndex >= 0)
             forceModel.Set(pinIndex);
-        Matcher matcher = new Matcher(schema, names, wc != null && XsdOpenContent.ModeInterleave.Equals(openContent.mode) ? wc
+        Matcher matcher = new Matcher(schema, names, wc != null && XsdOpenContent.ModeInterleave.Equals(openContent!.mode) ? wc
             : null, new BitSet(), forceModel);
         if (pinIndex >= 0)
-            matcher.Pin(pinIndex, pinDecl);
+            matcher.Pin(pinIndex, pinDecl!);
         BitSet ends;
         if (particle == null)
         {
@@ -510,7 +510,7 @@ sealed class XsdContentMatcher
             ends = matcher.Particle(particle, 0);
         if (ends.Get(names.Length))
             return new XsdMatchResult(true, !matcher.IsExhausted);
-        if (wc != null && XsdOpenContent.ModeSuffix.Equals(openContent.mode))
+        if (wc != null && XsdOpenContent.ModeSuffix.Equals(openContent!.mode))
         {
             for (int end = ends.NextSetBit(0); end >= 0; end = ends.NextSetBit(end + 1))
             {
@@ -609,23 +609,23 @@ sealed class XsdContentMatcher
         XsdName name = names[index];
         // The declarations of the model that can take the name, each once
         List<XsdElementDecl> candidates = new();
-        List<XsdParticle> stack = new(particle);
+        List<XsdParticle> stack = [particle];
         HashSet<XsdModelGroup> seen = new();
-        while (stack.IsNotEmpty)
+        while (stack.Count != 0)
         {
             XsdParticle p = stack.RemoveLast();
             if (p.max == 0)
                 continue;
             if (p.term is XsdElementDecl decl)
             {
-                if (schema.MatchesElementName(decl, name) && !candidates.ContainsAny(x => x == decl))
+                if (schema.MatchesElementName(decl, name) && !candidates.Exists(x => x == decl))
                     candidates.Add(decl);
             }
             else
                 if (p.term is XsdModelGroup mg && seen.Add(mg))
-                    stack.AddAll(mg.particles);
+                    stack.AddRange(mg.particles);
         }
-        XsdElementDecl ret = null;
+        XsdElementDecl? ret = null;
         foreach (var candidate in candidates)
         {
             XsdMatchResult result = MatchOpen(schema, particle, names, openContent, index, candidate);

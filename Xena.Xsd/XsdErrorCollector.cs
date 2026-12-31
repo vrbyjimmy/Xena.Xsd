@@ -22,7 +22,7 @@ sealed class XsdErrorCollector
     internal sealed class Stopped : Exception
     {
         internal Stopped()
-            : base("xsd: error limit reached", null, false, false)
+            : base("xsd: error limit reached")
         {
         }
     }
@@ -35,7 +35,7 @@ sealed class XsdErrorCollector
     internal sealed class ModelMismatch : Exception
     {
         internal ModelMismatch()
-            : base("xsd: content model mismatch recorded", null, false, false)
+            : base("xsd: content model mismatch recorded")
         {
         }
     }
@@ -49,17 +49,14 @@ sealed class XsdErrorCollector
     }
 
     /// <summary>Record an error.</summary>
-    internal void Add(Entry entry)
+    internal void Add(Entry? entry)
     {
-        this.entries.Add(entry);
+        this.entries.Add(entry!);
         if (this.max > 0 && this.entries.Count >= this.max)
             throw new Stopped();
     }
 
-    internal int Size()
-    {
-        return this.entries.Count;
-    }
+    internal int Count => this.entries.Count;
 
     /// <summary>Withdraw the errors recorded after a .size() reading.</summary>
     internal void Truncate(int size)
@@ -73,8 +70,8 @@ sealed class XsdErrorCollector
     {
         List<XsdError> ret = new(this.entries.Count);
         foreach (var entry in this.entries)
-            ret.Add(XsdMessages.PickMessage(entry.Error(), entry.Messages, language));
-        ret.Sort(Comparison.ComparingInt(XsdError.line).ThenComparingInt(XsdError.column));
+            ret.Add(XsdMessages.PickMessage(entry.Error, entry.Messages, language));
+        Arith.StableSort(ret, (a, b) => a.Line != b.Line ? a.Line.CompareTo(b.Line) : a.Column.CompareTo(b.Column));
         return ret;
     }
 }

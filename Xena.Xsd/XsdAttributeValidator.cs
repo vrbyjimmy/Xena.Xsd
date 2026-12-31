@@ -33,8 +33,8 @@ sealed class XsdAttributeValidator
     {
         private readonly List<XsdAttributeUse> uses;
         private long seen;
-        private Dictionary<XsdName, XsdAttributeUse> byName;
-        private readonly HashSet<XsdName> seenSet;
+        private Dictionary<XsdName, XsdAttributeUse>? byName;
+        private readonly HashSet<XsdName>? seenSet;
 
         /// <summary>
         /// Up to <code>INDEX_LINEAR_MAX</code> uses are searched linearly and presence
@@ -48,7 +48,7 @@ sealed class XsdAttributeValidator
             {
                 this.byName = new();
                 foreach (var use in uses)
-                    this.byName.Put(use.decl.name, use);
+                    this.byName[use.decl!.name] = use;
                 this.seenSet = new();
             }
             else
@@ -62,10 +62,10 @@ sealed class XsdAttributeValidator
         internal XsdAttributeUse? Lookup(XsdName name)
         {
             if (this.byName != null)
-                return this.byName.Get(name);
+                return this.byName.GetValueOrDefault(name);
             for (int i = this.uses.Count - 1; i >= 0; i--)
-                if (this.uses.Get(i).decl.name.Equals(name))
-                    return this.uses.Get(i);
+                if (this.uses[i].decl!.name.Equals(name))
+                    return this.uses[i];
             return null;
         }
 
@@ -82,7 +82,7 @@ sealed class XsdAttributeValidator
                 return;
             }
             for (int i = 0; i < this.uses.Count; i++)
-                if (this.uses.Get(i).decl.name.Equals(name))
+                if (this.uses[i].decl!.name.Equals(name))
                     this.seen |= 1L << i;
         }
 
@@ -100,7 +100,7 @@ sealed class XsdAttributeValidator
     {
         List<XsdMessage> ret = new();
         foreach (var msg in candidates)
-            if (msg.On .IsEmpty || "missing".Equals(msg.On))
+            if (msg.On.Length == 0 || "missing".Equals(msg.On))
                 ret.Add(msg);
         return ret;
     }
@@ -153,22 +153,22 @@ sealed class XsdAttributeValidator
     /// </summary>
     internal static void ValidateAttributes(XsdValidationRun run, XsdComplexType type, IXdmNode element)
     {
-        XsdEffectiveAttributes eff = run.Schema .EffectiveAttrs(type);
-        List<XsdAttributeUse> uses = eff.Uses();
+        XsdEffectiveAttributes eff = run.Schema.EffectiveAttrs(type);
+        List<XsdAttributeUse> uses = eff.Uses;
         int attrs = element.AttributeCount;
         // Fast path: no attribute to check and no use that could be missing or
         // supply a value, so both loops below would be empty
-        if (attrs == 0 && uses.IsEmpty)
+        if (attrs == 0 && uses.Count == 0)
             return;
-        XsdWildcard wc = eff.Wildcard();
+        XsdWildcard? wc = eff.Wildcard;
         AttrUseIndex index = new AttrUseIndex(uses);
         int iDCount = 0;
         for (int attrCount = 0; attrCount < attrs; attrCount++)
         {
             IXdmNode attr = element.GetAttributeAtIndex(attrCount);
-            XsdName name = XsdName.Of(attr.Name);
-            string value = attr.Value;
-            XsdAttributeUse use = index.Lookup(name);
+            XsdName name = XsdName.Of(attr.Name!);
+            string? value = attr.Value;
+            XsdAttributeUse? use = index.Lookup(name);
             // xsi:type, xsi:nil, xsi:schemaLocation and xsi:noNamespaceSchemaLocation
             // are always permitted, but when one is explicitly declared (e.g.
             // ref="xsi:type" with a fixed value) it must still be validated and
@@ -178,7 +178,7 @@ sealed class XsdAttributeValidator
             if (use == null && IsExemptAttribute(name.Space, name.Local))
                 continue;
             // A prohibited attribute use denotes absence, not an active ban: the
-            // attribute is simply not a named use, so it must instead be permitted
+            // attribute is simply not a named? use, so it must instead be permitted
             // by the attribute wildcard (XSD 1.0 cvc-complex-type.3.2)
             if (use != null && use.prohibited)
                 use = null;
@@ -191,7 +191,7 @@ sealed class XsdAttributeValidator
                 // ID arriving through xs:anyAttribute gets counted and bound
                 if (XsdWildcard.ProcessSkip.Equals(wc.process))
                     continue;
-                XsdAttributeDecl global = run.Schema .attributes.Get(name);
+                XsdAttributeDecl? global = run.Schema.attributes.Get(name);
                 if (global == null)
                 {
                     // A strict wildcard demands assessment, but only where we actually
@@ -203,8 +203,8 @@ sealed class XsdAttributeValidator
                 }
                 if (global.type != null)
                 {
-                    XsdSimpleTypeValidator.ValidateIn(global.type, value, attr, run.Schema .Version);
-                    run.NoteIDValues(global.type, value, element, attr);
+                    XsdSimpleTypeValidator.ValidateIn(global.type, value!, attr, run.Schema.Version);
+                    run.NoteIDValues(global.type, value!, element, attr);
                     run.AnnotateAssertType(attr, global.type);
                     run.NoteNodeType(attr, global.type); // wildcard-assessed: the global declaration governs
                     // XSD 1.0 permits at most one ID-typed attribute per element; 1.1
@@ -216,11 +216,11 @@ sealed class XsdAttributeValidator
                 continue;
             }
             index.MarkPresent(name);
-            XsdSimpleType declType = use.decl.type;
+            XsdSimpleType declType = use.decl!.type;
             if (declType != null)
             {
-                XsdSimpleTypeValidator.ValidateIn(declType, value, attr, run.Schema .Version);
-                run.NoteIDValues(declType, value, element, attr);
+                XsdSimpleTypeValidator.ValidateIn(declType, value!, attr, run.Schema.Version);
+                run.NoteIDValues(declType, value!, element, attr);
                 run.AnnotateAssertType(attr, declType);
                 run.NoteNodeType(attr, declType); // a named attribute use governs
                     if (!run.IsXsd11 && declType.ResolvePrim() == AtomicType.Id && ++iDCount > 1)
@@ -233,9 +233,9 @@ sealed class XsdAttributeValidator
                 // significant
                 bool equal;
                 if (declType != null)
-                    equal = XsdSimpleTypeValidator.FixedEqual(declType, value, element, use.@fixed, use.valueConstraintScope, run.Schema .Version);
+                    equal = XsdSimpleTypeValidator.FixedEqual(declType, value!, element, use.@fixed, use.valueConstraintScope, run.Schema.Version);
                 else
-                    equal = XsdLexHelper.LexEqualCollapsed(value, use.@fixed);
+                    equal = XsdLexHelper.LexEqualCollapsed(value!, use.@fixed);
                 if (!equal)
                     throw XsdCompiler.Invalid("cvc-attribute.4", "attribute " +
                         name +
@@ -246,14 +246,14 @@ sealed class XsdAttributeValidator
         int usesCount = uses.Count;
         for (int useCount = 0; useCount < usesCount; useCount++)
         {
-            XsdAttributeUse use = uses.Get(useCount);
-            XsdName useName = use.decl.name;
+            XsdAttributeUse use = uses[useCount];
+            XsdName useName = use.decl!.name;
             if (use.required && !index.IsPresentAt(useCount, useName))
             {
                 // Own wording: the xs:attribute's appinfo (the use's, else the
                 // referenced declaration's), msg:message on="missing" or unspecified
                 List<XsdMessage> messages = MissingMessages(use.msgs);
-                if (messages.IsEmpty)
+                if (messages.Count == 0)
                     messages = MissingMessages(use.decl.msgs);
                 XsdInvalidException missing = new XsdInvalidException(XsdError.Of("cvc-complex-type.4", "required attribute " +
                     useName +

@@ -68,7 +68,7 @@ sealed class XsdFacetSet
 
     internal bool Any()
     {
-        return HasConstrainingFacets || !this.whiteSpace.IsEmpty;
+        return HasConstrainingFacets || this.whiteSpace.Length != 0;
     }
 
     internal bool HasConstrainingFacets
@@ -85,8 +85,8 @@ sealed class XsdFacetSet
                 this.hasMaxExcl ||
                 this.hasTotalDigits ||
                 this.hasFractionDigits ||
-                this.patterns.IsNotEmpty ||
-                !this.explicitTZ.IsEmpty;
+                this.patterns.Count != 0 ||
+                this.explicitTZ.Length != 0;
         }
     }
 
@@ -95,11 +95,11 @@ sealed class XsdFacetSet
         get
         {
             XsdFacetSet ret = new XsdFacetSet();
-            ret.patterns = this.patterns.Clone;
-            ret.patternSrc = this.patternSrc.Clone;
-            ret.enumeration = this.enumeration.Clone;
-            ret.enumQName = this.enumQName.Clone;
-            ret.enumScope = this.enumScope.Clone;
+            ret.patterns = this.patterns.Clone();
+            ret.patternSrc = this.patternSrc.Clone();
+            ret.enumeration = this.enumeration.Clone();
+            ret.enumQName = this.enumQName.Clone();
+            ret.enumScope = this.enumScope.Clone();
             ret.hasEnum = this.hasEnum;
             ret.length = this.length;
             ret.minLength = this.minLength;
@@ -121,7 +121,7 @@ sealed class XsdFacetSet
             ret.hasFractionDigits = this.hasFractionDigits;
             ret.whiteSpace = this.whiteSpace;
             ret.explicitTZ = this.explicitTZ;
-            ret.@fixed = this.@fixed.Clone;
+            ret.@fixed = new HashSet<string>(this.@fixed);
             return ret;
         }
     }

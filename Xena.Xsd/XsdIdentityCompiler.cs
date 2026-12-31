@@ -51,7 +51,7 @@ sealed class XsdIdentityCompiler
         if (i >= 0)
         {
             string prefix = s[0..i];
-            string local = s[i + 1..];
+            string local = s[(i + 1)..];
             if (!XsdLexical.IsNCName(prefix))
                 return false;
             if (XsdNodes.LookupPrefix(node, prefix) == null)
@@ -68,15 +68,15 @@ sealed class XsdIdentityCompiler
     /// </summary>
     private static bool ValidStep(string s, bool field, bool last, IXdmNode node)
     {
-        if (s.IsEmpty)
+        if (s.Length == 0)
             return false;
         if (s.StartsWith("@", StringComparison.Ordinal))
-            return field && last && ValidNameTest(s[1..].Strip(), node);
+            return field && last && ValidNameTest(JavaText.Strip(s[1..]), node);
         int axisCount = s.IndexOf("::", StringComparison.Ordinal);
         if (axisCount >= 0)
         {
-            string axisText = s[0..axisCount].Strip();
-            string rest = s[axisCount + 2..].Strip();
+            string axisText = JavaText.Strip(s[0..axisCount]);
+            string rest = JavaText.Strip(s[(axisCount + 2)..]);
             switch (axisText)
             {
                 case "child":
@@ -95,14 +95,14 @@ sealed class XsdIdentityCompiler
     /// <summary>go-xslt <code>validIdentityPath</code>.</summary>
     private static bool ValidPath(string path, bool field, IXdmNode node)
     {
-        if (path.IsEmpty)
+        if (path.Length == 0)
             return false;
         string p = path.StartsWith(".//", StringComparison.Ordinal) ? path[3..] : path;
-        if (p.IsEmpty || p.StartsWith("/", StringComparison.Ordinal) || p.Contains("//"))
+        if (p.Length == 0 || p.StartsWith("/", StringComparison.Ordinal) || p.Contains("//"))
             return false;
         string[] segs = p.Split("/", -1);
         for (int i = 0; i < segs.Length; i++)
-            if (!ValidStep(segs[i].Strip(), field, i == segs.Length - 1, node))
+            if (!ValidStep(JavaText.Strip(segs[i]), field, i == segs.Length - 1, node))
                 return false;
         return true;
     }
@@ -115,8 +115,8 @@ sealed class XsdIdentityCompiler
     private static CompiledXPath CompileImpl(string expr, OrderedDictionary<string, string> ns, string defaultNS)
     {
         StaticContext sc = new StaticContext();
-        foreach (var entry in ns.EntrySet())
-            if (!entry.Key .IsEmpty)
+        foreach (var entry in ns)
+            if (entry.Key.Length != 0)
                 sc.DeclareNamespace(entry.Key, entry.Value);
         sc.SetDefaultElementNamespace(defaultNS);
         try
@@ -197,17 +197,17 @@ sealed class XsdIdentityCompiler
     /// </summary>
     internal string ResolveXPathDefaultNamespace(IXdmNode node)
     {
-        string raw = XsdNodes.Attr(node, "xpathDefaultNamespace");
+        string? raw = XsdNodes.Attr(node, "xpathDefaultNamespace");
         if (raw == null)
-            for (IXdmNode n = node.Parent; n != null && n.IsElement; n = n.Parent)
+            for (IXdmNode? n = node.Parent; n != null && n.IsElement; n = n.Parent)
                 if (XsdNodes.IsXS(n, "schema"))
                 {
-                    raw = XsdNodes.Attr(n, "xpathDefaultNamespace");
+                    raw = XsdNodes.Attr(n, "xpathDefaultNamespace")!;
                     break;
                 }
         if (raw == null)
             return "";
-        switch (raw.Strip())
+        switch (JavaText.Strip(raw))
         {
             case "##local":
                 return "";
@@ -215,11 +215,11 @@ sealed class XsdIdentityCompiler
                 return this.c.tns;
             case "##defaultNamespace":
             {
-                string ns = XsdNodes.LookupPrefix(node, "");
+                string? ns = XsdNodes.LookupPrefix(node, "");
                 return ns == null ? "" : ns;
             }
             default:
-                return raw.Strip();
+                return JavaText.Strip(raw);
         }
     }
 
@@ -250,7 +250,7 @@ sealed class XsdIdentityCompiler
             string kind = XsdNodes.LocalName(child);
             if (!"key".Equals(kind) && !"keyref".Equals(kind) && !"unique".Equals(kind))
                 continue;
-            string @ref = XsdNodes.Attr(child, "ref");
+            string? @ref = XsdNodes.Attr(child, "ref");
             if (@ref != null)
             {
                 // XSD 1.1: an identity constraint may reference another definition
@@ -264,11 +264,11 @@ sealed class XsdIdentityCompiler
                 foreach (var sub in XsdNodes.Children(child))
                     if (sub.IsElement && !XsdNodes.IsXS(sub, "annotation"))
                         throw XsdCompiler.Invalid("src-identity-constraint", "an xs:" + kind + " with @ref admits only an annotation child");
-                XsdIdentityConstraint ic = new XsdIdentityConstraint(kind);
-                ic.refName = XsdNodes.ResolveQName(child, @ref);
-                ic.refPending = true;
-                ret.Add(ic);
-                this.c.iCRefs.Add(ic);
+                XsdIdentityConstraint ic2 = new XsdIdentityConstraint(kind);
+                ic2.refName = XsdNodes.ResolveQName(child, @ref);
+                ic2.refPending = true;
+                ret.Add(ic2);
+                this.c.iCRefs.Add(ic2);
                 continue;
             }
             XsdIdentityConstraint ic = new XsdIdentityConstraint(kind);
@@ -279,7 +279,7 @@ sealed class XsdIdentityCompiler
             ic.name = new XsdName(this.c.tns, name);
             if ("keyref".Equals(kind))
             {
-                string refer = XsdNodes.Attr(child, "refer");
+                string? refer = XsdNodes.Attr(child, "refer");
                 if (refer != null)
                 {
                     ic.refer = XsdNodes.ResolveQName(child, refer);
@@ -288,14 +288,14 @@ sealed class XsdIdentityCompiler
                         throw XsdCompiler.Invalid("src-resolve", "keyref @refer " + ic.refer + " is in a namespace this schema does not import");
                 }
             }
-            IXdmNode sel = XsdNodes.FirstXSChild(child, "selector");
+            IXdmNode? sel = XsdNodes.FirstXSChild(child, "selector");
             if (sel == null)
                 throw XsdCompiler.Invalid("", "identity constraint without a selector");
             string selector = XsdNodes.AttrOrEmpty(sel, "xpath");
             ValidateIdentityXPath(selector, false, sel);
             ic.selNS = ResolveXPathDefaultNamespace(sel);
             ic.selector = CompileImpl(selector, XsdNodes.InScopeNamespaces(sel), ic.selNS);
-            ic.selectorPath = XsdIdentityPath.Parse(selector, sel, ic.selNS);
+            ic.selectorPath = XsdIdentityPath.Parse(selector, sel, ic.selNS)!;
             ic.selectorSrc = selector;
             foreach (var field in XsdNodes.Children(child))
             {
@@ -305,12 +305,12 @@ sealed class XsdIdentityCompiler
                 ValidateIdentityXPath(fieldExpr, true, field);
                 string fieldNS = ResolveXPathDefaultNamespace(field);
                 ic.fields.Add(CompileImpl(fieldExpr, XsdNodes.InScopeNamespaces(field), fieldNS));
-                ic.fieldPaths.Add(XsdIdentityPath.Parse(fieldExpr, field, fieldNS));
-                ic.fieldRaw.Add(fieldExpr.Strip());
+                ic.fieldPaths.Add(XsdIdentityPath.Parse(fieldExpr, field, fieldNS)!);
+                ic.fieldRaw.Add(JavaText.Strip(fieldExpr));
                 ic.fieldSrc.Add(fieldExpr);
                 ic.fieldNS.Add(fieldNS);
             }
-            if (ic.fields.IsEmpty)
+            if (ic.fields.Count == 0)
                 throw XsdCompiler.Invalid("", "identity constraint without a field");
             ret.Add(ic);
             this.c.allICs.Add(ic);
@@ -342,17 +342,17 @@ sealed class XsdIdentityCompiler
         Dictionary<XsdName, XsdIdentityConstraint> byName = new();
         foreach (var ic in this.c.allICs)
         {
-            XsdIdentityConstraint prev = byName.Get(ic.name);
+            XsdIdentityConstraint? prev = byName.GetValueOrDefault(ic.name);
             if (prev != null && prev != ic)
                 throw XsdCompiler.Invalid(this.c.IsXsd11 ? "sch-props-correct.2" : "c-props-correct.1", "duplicate identity constraint " + ic.name);
-            byName.Put(ic.name, ic);
+            byName[ic.name] = ic;
         }
         // Resolve 1.1 @ref uses: the referenced definition is copied in
         foreach (var ic in this.c.iCRefs)
         {
             if (!ic.refPending)
                 continue;
-            XsdIdentityConstraint @ref = byName.Get(ic.refName);
+            XsdIdentityConstraint? @ref = byName.GetValueOrDefault(ic.refName);
             if (@ref == null)
                 throw XsdCompiler.Invalid("src-resolve", "identity constraint " + ic.refName + " does not resolve");
             if (!@ref.kind.Equals(ic.kind))
@@ -363,7 +363,7 @@ sealed class XsdIdentityCompiler
         {
             if (!"keyref".Equals(ic.kind) || ic.refer.IsZero)
                 continue;
-            XsdIdentityConstraint @ref = byName.Get(ic.refer);
+            XsdIdentityConstraint? @ref = byName.GetValueOrDefault(ic.refer);
             if (@ref == null)
                 throw XsdCompiler.Invalid("src-resolve", "keyref " + ic.name + " refers to " + ic.refer + ", which does not resolve");
             if ("keyref".Equals(@ref.kind))

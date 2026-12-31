@@ -13,8 +13,11 @@ public sealed class XsdSchemaView
     /// <summary>Bound for the walks of .getAllUnresolved() over nested types.</summary>
     private const int MaxDepth = 4096;
 
-    private static readonly Comparison<XsdName> NameOrder = Comparison.Comparing(XsdName.space)
-                                                                                                                                        .ThenComparing(XsdName.local);
+    private static readonly Comparison<XsdName> NameOrder = (a, b) =>
+    {
+        var c = string.CompareOrdinal(a.Space, b.Space);
+        return c != 0 ? c : string.CompareOrdinal(a.Local, b.Local);
+    };
 
     private readonly XsdSchema schema;
     private readonly ReadWriteLock rWLock = new ReadWriteLock();
@@ -22,7 +25,7 @@ public sealed class XsdSchemaView
     private Dictionary<XsdSimpleType, XsdSimpleTypeView> simpleTypes = new();
     private Dictionary<XsdComplexType, XsdComplexTypeView> complexTypes = new();
     private Dictionary<XsdAttributeDecl, XsdAttributeDeclView> attributes = new();
-    private XsdComplexTypeView anyType;
+    private XsdComplexTypeView? anyType;
     /// <summary>The built-in simple types .getType was asked for, by local name.</summary>
     private Dictionary<string, XsdSimpleType> builtins = new();
 
@@ -36,9 +39,9 @@ public sealed class XsdSchemaView
     }
 
 
-    private static List<XsdName> SortedNames<T>(Dictionary<XsdName, T> map)
+    private static List<XsdName> SortedNames<T>(IDictionary<XsdName, T> map)
     {
-        List<XsdName> ret = new(map.KeySet());
+        List<XsdName> ret = [.. map.Keys];
         ret.Sort(NameOrder);
         return ret;
     }
@@ -96,7 +99,7 @@ public sealed class XsdSchemaView
                 WalkSimple(ct.simpleType, cTWhere, seen, @out, depth + 1);
                 WalkParticle(ct.particle, cTWhere, seen, @out, depth + 1);
                 foreach (var use in ct.attrUses)
-                    WalkSimple(use.decl.type, "attribute " + use.decl.name, seen, @out, depth + 1);
+                    WalkSimple(use.decl!.type, "attribute " + use.decl.name, seen, @out, depth + 1);
             }
     }
 
@@ -129,7 +132,7 @@ public sealed class XsdSchemaView
     /// </summary>
     internal XsdElementView Element(XsdElementDecl decl)
     {
-        XsdElementView ret = this.rWLock.ReadLockedGet(() => this.elements.Get(decl));
+        XsdElementView? ret = this.rWLock.ReadLockedGet(() => this.elements.GetValueOrDefault(decl));
         if (ret != null)
             return ret;
         return this.rWLock.WriteLockedGet(() => this.elements.ComputeIfAbsent(decl, k => new XsdElementView(this, k)));
@@ -141,7 +144,7 @@ public sealed class XsdSchemaView
     /// </summary>
     internal XsdAttributeDeclView Attr(XsdAttributeDecl decl)
     {
-        XsdAttributeDeclView ret = this.rWLock.ReadLockedGet(() => this.attributes.Get(decl));
+        XsdAttributeDeclView? ret = this.rWLock.ReadLockedGet(() => this.attributes.GetValueOrDefault(decl));
         if (ret != null)
             return ret;
         return this.rWLock.WriteLockedGet(() => this.attributes.ComputeIfAbsent(decl, k => new XsdAttributeDeclView(this, k)));
@@ -152,7 +155,7 @@ public sealed class XsdSchemaView
     {
         if (type == null)
             return null;
-        XsdSimpleTypeView ret = this.rWLock.ReadLockedGet(() => this.simpleTypes.Get(type));
+        XsdSimpleTypeView? ret = this.rWLock.ReadLockedGet(() => this.simpleTypes.GetValueOrDefault(type));
         if (ret != null)
             return ret;
         return this.rWLock.WriteLockedGet(() => this.simpleTypes.ComputeIfAbsent(type, k => new XsdSimpleTypeView(this, k)));
@@ -161,7 +164,7 @@ public sealed class XsdSchemaView
     /// <summary>Get the cached view of a complex type, creating it on first use.</summary>
     internal XsdComplexTypeView ComplexType(XsdComplexType type)
     {
-        XsdComplexTypeView ret = this.rWLock.ReadLockedGet(() => this.complexTypes.Get(type));
+        XsdComplexTypeView? ret = this.rWLock.ReadLockedGet(() => this.complexTypes.GetValueOrDefault(type));
         if (ret != null)
             return ret;
         return this.rWLock.WriteLockedGet(() => this.complexTypes.ComputeIfAbsent(type, k => new XsdComplexTypeView(this, k)));
@@ -170,7 +173,7 @@ public sealed class XsdSchemaView
 
     internal XsdComplexTypeView AnyTypeView()
     {
-        XsdComplexTypeView ret = this.rWLock.ReadLockedGet(() => this.anyType);
+        XsdComplexTypeView? ret = this.rWLock.ReadLockedGet(() => this.anyType);
         if (ret != null)
             return ret;
         return this.rWLock.WriteLockedGet(() => {
@@ -209,8 +212,8 @@ public sealed class XsdSchemaView
     /// </summary>
     internal static XsdWildcardView Wildcard(XsdWildcard wc)
     {
-        string mode = wc.nsMode.IsEmpty ? XsdWildcard.NsAny : wc.nsMode;
-        return new XsdWildcardView(mode, wc.namespaces.Clone, wc.process);
+        string mode = wc.nsMode.Length == 0 ? XsdWildcard.NsAny : wc.nsMode;
+        return new XsdWildcardView(mode, wc.namespaces.Clone(), wc.process);
     }
 
     /// <summary>
@@ -223,7 +226,7 @@ public sealed class XsdSchemaView
     internal XsdParticleView Particle(XsdParticle particle)
     {
         List<XsdDocumentation> docs = particle.docs == null ? new()
-                                                                                                                                                          : particle.docs.Clone;
+                                                                                                                                                          : particle.docs.Clone();
         IXsdTermView term;
         if (particle.term is XsdElementDecl decl)
             term = Element(decl);
@@ -247,7 +250,7 @@ public sealed class XsdSchemaView
         {
             List<XsdElementView> ret = new();
             foreach (var name in SortedNames(this.schema.elements))
-                ret.Add(Element(this.schema.elements.Get(name)));
+                ret.Add(Element(this.schema.elements.Get(name)!));
             return ret;
         }
     }
@@ -260,7 +263,7 @@ public sealed class XsdSchemaView
             List<IXsdTypeDefinitionView> ret = new();
             foreach (var name in SortedNames(this.schema.types))
             {
-                IXsdTypeDefinitionView view = TypeDef(this.schema.types.Get(name));
+                IXsdTypeDefinitionView? view = TypeDef(this.schema.types.Get(name));
                 if (view != null)
                     ret.Add(view);
             }
@@ -275,7 +278,7 @@ public sealed class XsdSchemaView
         {
             List<XsdAttributeDeclView> ret = new();
             foreach (var name in SortedNames(this.schema.attributes))
-                ret.Add(Attr(this.schema.attributes.Get(name)));
+                ret.Add(Attr(this.schema.attributes.Get(name)!));
             return ret;
         }
     }
@@ -283,14 +286,14 @@ public sealed class XsdSchemaView
     /// <summary>Find a global element declaration by name.</summary>
     public XsdElementView? GetElement(XsdName name)
     {
-        XsdElementDecl decl = this.schema.elements.Get(name);
+        XsdElementDecl? decl = this.schema.elements.Get(name);
         return decl == null ? null : Element(decl);
     }
 
     /// <summary>Find a named type definition by name.</summary>
     public IXsdTypeDefinitionView? GetType(XsdName name)
     {
-        IXsdType type = this.schema.types.Get(name);
+        IXsdType? type = this.schema.types.Get(name);
         if (type != null)
             return TypeDef(type);
         if (XsdConstants.NsXs.Equals(name.Space))
@@ -304,10 +307,10 @@ public sealed class XsdSchemaView
             // Every built-in simple type of the schema's version: the lists
             // (xs:NMTOKENS), xs:anySimpleType; no 1.1 type in a 1.0 schema. One
             // type, and so one view, per name
-            XsdSimpleType builtin = this.rWLock.ReadLockedGet(() => this.builtins.Get(local));
+            XsdSimpleType? builtin = this.rWLock.ReadLockedGet(() => this.builtins.GetValueOrDefault(local));
             if (builtin == null)
             {
-                XsdSimpleType @new = XsdCompiler.BuiltinSimpleType(local, this.schema.version);
+                XsdSimpleType? @new = XsdCompiler.BuiltinSimpleType(local, this.schema.version);
                 if (@new == null)
                     return null;
                 builtin = this.rWLock.WriteLockedGet(() => this.builtins.ComputeIfAbsent(local, k => @new));
@@ -324,7 +327,7 @@ public sealed class XsdSchemaView
         List<XsdElementDecl> decls = new();
         List<XsdName> stack = new();
         stack.Add(head);
-        while (stack.IsNotEmpty)
+        while (stack.Count != 0)
         {
             XsdName cur = stack.RemoveLast();
             foreach (var member in this.schema.SubstMembersOf(cur))
@@ -334,7 +337,7 @@ public sealed class XsdSchemaView
                     stack.Add(member.name);
                 }
         }
-        decls.Sort((a, b) => NameOrder.Compare(a.name, b.name));
+        decls.Sort((a, b) => NameOrder(a.name, b.name));
         List<XsdElementView> ret = new();
         foreach (var decl in decls)
             ret.Add(Element(decl));
@@ -355,14 +358,14 @@ public sealed class XsdSchemaView
             HashSet<object> seen = new();
             foreach (var name in SortedNames(this.schema.elements))
             {
-                XsdElementDecl decl = this.schema.elements.Get(name);
-                seen.Add(decl);
-                WalkType(decl.type, "element " + decl.name, seen, @out, 0);
+                XsdElementDecl? decl = this.schema.elements.Get(name);
+                seen.Add(decl!);
+                WalkType(decl!.type, "element " + decl.name, seen, @out, 0);
             }
             foreach (var name in SortedNames(this.schema.types))
                 WalkType(this.schema.types.Get(name), "type " + name, seen, @out, 0);
             foreach (var name in SortedNames(this.schema.attributes))
-                WalkSimple(this.schema.attributes.Get(name).type, "attribute " + name, seen, @out, 0);
+                WalkSimple(this.schema.attributes.Get(name)!.type, "attribute " + name, seen, @out, 0);
             return new(@out);
         }
     }

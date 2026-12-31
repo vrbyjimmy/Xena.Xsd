@@ -34,7 +34,7 @@ sealed class XsdCompiler
     internal const int MaxNesting = 1000;
 
     /// <summary>XSD 1.1 built-in datatypes; naming one in a 1.0 schema is a reference error.</summary>
-    private static readonly HashSet<string> Xsd11OnlyBuiltin = new("dateTimeStamp", "dayTimeDuration", "yearMonthDuration", "precisionDecimal", "error");
+    private static readonly HashSet<string> Xsd11OnlyBuiltin = ["dateTimeStamp", "dayTimeDuration", "yearMonthDuration", "precisionDecimal", "error"];
 
     /// <summary>A pending top-level component: its declaration plus the document it came from.</summary>
     internal sealed record Work(XsdSchemaDocument Sd, IXdmNode Node)
@@ -62,7 +62,7 @@ sealed class XsdCompiler
     internal readonly XsdVersion version;
     internal readonly bool keepDocs;
     internal readonly XsdFileAccess fileAccess;
-    internal XsdSchema schema;
+    internal XsdSchema? schema;
 
     internal string tns = "";
     internal bool elementQualified;
@@ -71,7 +71,7 @@ sealed class XsdCompiler
     internal string blockDefault = "";
     internal HashSet<string> imports = new();
     /// <summary>The document currently being compiled.</summary>
-    internal XsdSchemaDocument curDoc;
+    internal XsdSchemaDocument? curDoc;
     /// <summary>Every identity constraint, for the cross-checks.</summary>
     internal readonly List<XsdIdentityConstraint> allICs = new();
     internal OrderedDictionary<XsdName, XsdModelGroup> groups = new();
@@ -137,14 +137,14 @@ sealed class XsdCompiler
         uriList.variety = XsdVariety.List;
         uriList.item = XsdSimpleType.Builtin(AtomicType.AnyUri);
         OrderedDictionary<string, XsdSimpleType> attrs = new();
-        attrs.Put("type", XsdSimpleType.Builtin(AtomicType.QName));
-        attrs.Put("nil", XsdSimpleType.Builtin(AtomicType.Boolean));
-        attrs.Put("schemaLocation", uriList);
-        attrs.Put("noNamespaceSchemaLocation", XsdSimpleType.Builtin(AtomicType.AnyUri));
-        foreach (var entry in attrs.EntrySet())
+        attrs["type"] = XsdSimpleType.Builtin(AtomicType.QName);
+        attrs["nil"] = XsdSimpleType.Builtin(AtomicType.Boolean);
+        attrs["schemaLocation"] = uriList;
+        attrs["noNamespaceSchemaLocation"] = XsdSimpleType.Builtin(AtomicType.AnyUri);
+        foreach (var entry in attrs)
         {
             XsdName n = new XsdName(XsdConstants.NsXsi, entry.Key);
-            schema.attributes.Put(n, new XsdAttributeDecl(n, entry.Value));
+            schema.attributes[n] = new XsdAttributeDecl(n, entry.Value);
         }
     }
 
@@ -162,25 +162,25 @@ sealed class XsdCompiler
     private void ParseGlobalElement(IXdmNode node)
     {
         string nameText = XsdNodes.DeclName(node);
-        if (nameText.IsEmpty)
+        if (nameText.Length == 0)
             throw new XsdUnsupportedException("global element without a name");
         XsdName name = new XsdName(this.tns, nameText);
-        XsdElementDecl decl = this.schema.elements.Get(name);
+        XsdElementDecl? decl = this.schema!.elements.Get(name);
         if (decl == null)
         {
             decl = new XsdElementDecl(name);
-            this.schema.elements.Put(name, decl);
+            this.schema.elements[name] = decl;
         }
         FillElementCommon(decl, node);
         CheckElementValue(decl, node);
-        string sg = XsdNodes.Attr(node, "substitutionGroup");
+        string? sg = XsdNodes.Attr(node, "substitutionGroup");
         if (sg != null)
         {
             decl.substGroups = new();
             if (IsXsd10)
             {
                 // 1.0: the attribute is a single QName, no list
-                if (!XsdLexHelper.ValidQNameLexical(sg.Strip()))
+                if (!XsdLexHelper.ValidQNameLexical(JavaText.Strip(sg)))
                     throw Invalid("", "invalid QName in substitutionGroup " + XsdLexHelper.Quote(sg));
                 decl.substGroups.Add(XsdNodes.ResolveQName(node, sg));
             }
@@ -199,7 +199,7 @@ sealed class XsdCompiler
         decl.@abstract = XsdNodes.AttrIs(node, "abstract", "true");
         decl.constraints = this.identity.ParseIdentityConstraints(node);
         decl.alternatives = this.components.ParseAlternatives(node);
-        if (decl.alternatives.IsNotEmpty)
+        if (decl.alternatives.Count != 0)
             this.alternated.Add(decl);
     }
 
@@ -213,30 +213,30 @@ sealed class XsdCompiler
     private void ParseGlobalAttribute(IXdmNode node)
     {
         string nameText = XsdNodes.DeclName(node);
-        if (nameText.IsEmpty)
+        if (nameText.Length == 0)
             throw new XsdUnsupportedException("global attribute without a name");
         XsdName name = new XsdName(this.tns, nameText);
-        XsdAttributeDecl decl = this.schema.attributes.Get(name);
+        XsdAttributeDecl? decl = this.schema!.attributes.Get(name);
         if (decl == null)
         {
             decl = new XsdAttributeDecl(name);
-            this.schema.attributes.Put(name, decl);
+            this.schema.attributes[name] = decl;
         }
         XsdSimpleType st = AttributeType(node);
         decl.type = st;
         decl.docs = DocsOf(node);
         decl.msgs = XsdMessages.MessagesOf(node);
         decl.inheritable = XsdNodes.BoolAttrTrue(node, "inheritable");
-        string @default = XsdNodes.Attr(node, "default");
+        string? @default = XsdNodes.Attr(node, "default");
         if (@default != null)
         {
             decl.@default = @default;
             decl.hasDefault = true;
         }
-        string @fixed = XsdNodes.Attr(node, "fixed");
+        string? @fixed = XsdNodes.Attr(node, "fixed");
         if (@fixed != null)
         {
-            decl.@fixedText = @fixed;
+            decl.@fixed = @fixed;
             decl.hasFixed = true;
         }
         if (decl.hasDefault || decl.hasFixed)
@@ -254,15 +254,15 @@ sealed class XsdCompiler
         List<IXdmNode> stack = new();
         List<IXdmNode> children = XsdNodes.Children(node);
         for (int i = children.Count - 1; i >= 0; i--)
-            stack.Add(children.Get(i));
-        while (stack.IsNotEmpty)
+            stack.Add(children[i]);
+        while (stack.Count != 0)
         {
             IXdmNode cur = stack.RemoveLast();
             if (!cur.IsElement)
                 continue;
             if (XsdNodes.IsXS(cur, kind))
             {
-                string @ref = XsdNodes.Attr(cur, "ref");
+                string? @ref = XsdNodes.Attr(cur, "ref");
                 if (@ref != null && XsdNodes.ResolveQName(cur, @ref).Equals(self))
                 {
                     ret.Add(cur);
@@ -272,7 +272,7 @@ sealed class XsdCompiler
             }
             List<IXdmNode> kids = XsdNodes.Children(cur);
             for (int i = kids.Count - 1; i >= 0; i--)
-                stack.Add(kids.Get(i));
+                stack.Add(kids[i]);
         }
         return ret;
     }
@@ -283,7 +283,7 @@ sealed class XsdCompiler
     /// </summary>
     private static bool RedefineHasSelfRef(IXdmNode node, string kind, XsdName self)
     {
-        return CollectSelfRefs(node, kind, self, true).IsNotEmpty;
+        return CollectSelfRefs(node, kind, self, true).Count != 0;
     }
 
     /// <summary>
@@ -296,21 +296,21 @@ sealed class XsdCompiler
         Dictionary<IXdmNode, HashSet<string>> seen = new();
         foreach (var w in redefs)
         {
-            string name = XsdNodes.DeclName(w.Node());
-            string kind = XsdNodes.LocalName(w.Node());
-            HashSet<string> perParent = seen.ComputeIfAbsent(w.Node().Parent, k => new());
+            string name = XsdNodes.DeclName(w.Node);
+            string kind = XsdNodes.LocalName(w.Node);
+            HashSet<string> perParent = seen.ComputeIfAbsent(w.Node.Parent!, k => new());
             if (!perParent.Add(kind + " " + name))
                 throw Invalid("src-redefine.6.1.1", kind + " " + XsdLexHelper.Quote(name) + " is redefined twice in one xs:redefine");
             if (!"group".Equals(kind) && !"attributeGroup".Equals(kind))
                 continue;
-            XsdName self = new XsdName(w.Sd .tns, name);
-            List<IXdmNode> refs = CollectSelfRefs(w.Node(), kind, self, false);
+            XsdName self = new XsdName(w.Sd.tns, name);
+            List<IXdmNode> refs = CollectSelfRefs(w.Node, kind, self, false);
             if (refs.Count > 1)
                 throw Invalid("src-redefine.6.1.1", "redefined " + kind + " " + XsdLexHelper.Quote(name) + " refers to itself more than once");
             foreach (IXdmNode @ref in refs)
             {
-                string min = XsdNodes.Attr(@ref, "minOccurs");
-                string max = XsdNodes.Attr(@ref, "maxOccurs");
+                string? min = XsdNodes.Attr(@ref, "minOccurs");
+                string? max = XsdNodes.Attr(@ref, "maxOccurs");
                 if ((min != null && !"1".Equals(min)) || (max != null && !"1".Equals(max)))
                     throw Invalid("src-redefine.6.1.2", "the self-reference in redefined " +
                         kind +
@@ -331,8 +331,8 @@ sealed class XsdCompiler
     /// </summary>
     private void AttrGroupRestrictsOK(XsdAttributeGroup @new, XsdAttributeGroup orig, XsdName name)
     {
-        XsdWildcard nw = @new.wildcard;
-        XsdWildcard ow = orig.wildcard;
+        XsdWildcard? nw = @new.wildcard;
+        XsdWildcard? ow = orig.wildcard;
         if (nw != null &&
             (ow == null ||
             !XsdRestrictionChecker.NsSubset(nw, ow, this.version) ||
@@ -341,16 +341,16 @@ sealed class XsdCompiler
             throw Invalid("src-redefine.7.2.2", "the wildcard of the redefined attributeGroup " + name + " is not a restriction of the original's");
         Dictionary<XsdName, XsdAttributeUse> byName = new();
         foreach (var use in orig.uses)
-            byName.Put(use.decl.name, use);
+            byName[use.decl!.name] = use;
         HashSet<XsdName> newNames = new();
         foreach (var use in @new.uses)
-            newNames.Add(use.decl.name);
+            newNames.Add(use.decl!.name);
         foreach (var ou in orig.uses)
-            if (ou.required && !newNames.Contains(ou.decl.name))
+            if (ou.required && !newNames.Contains(ou.decl!.name))
                 throw Invalid("src-redefine.7.2.2", "redefined attributeGroup " + name + " drops required attribute " + ou.decl.name);
         foreach (var use in @new.uses)
         {
-            XsdAttributeUse ou = byName.Get(use.decl.name);
+            XsdAttributeUse? ou = byName.GetValueOrDefault(use.decl!.name);
             if (ou == null)
             {
                 if (ow == null || !ow.Matches(use.decl.name))
@@ -359,7 +359,7 @@ sealed class XsdCompiler
             }
             if (ou.required && !use.required)
                 throw Invalid("src-redefine.7.2.2", "redefined attributeGroup " + name + " weakens required attribute " + use.decl.name);
-            if (ou.decl.type != null &&
+            if (ou.decl!.type != null &&
                 use.decl.type != null &&
                 !XsdComponentChecks.TypeRestrictsFrom(use.decl.type, ou.decl.type))
                 throw Invalid("src-redefine.7.2.2", "redefined attributeGroup " +
@@ -370,7 +370,7 @@ sealed class XsdCompiler
             if (ou.hasFixed)
                 if (use.hasDefault ||
                     !use.hasFixed ||
-                    !XsdSimpleTypeValidator.SameFixed(ou.decl.type, use.@fixedText, use.valueConstraintScope, ou.@fixedText, ou.valueConstraintScope, this.version))
+                    !XsdSimpleTypeValidator.SameFixed(ou.decl.type, use.@fixed, use.valueConstraintScope, ou.@fixed, ou.valueConstraintScope, this.version))
                     throw Invalid("src-redefine.7.2.2", "redefined attributeGroup " +
                         name +
                         " does not preserve the fixed value of " +
@@ -385,24 +385,24 @@ sealed class XsdCompiler
     /// </summary>
     private bool RedefineSelfDerives(IXdmNode node, XsdName name)
     {
-        IXdmNode deriv = null;
+        IXdmNode? deriv = null;
         if ("simpleType".Equals(XsdNodes.LocalName(node)))
-            deriv = XsdNodes.FirstXSChild(node, "restriction");
+            deriv = XsdNodes.FirstXSChild(node, "restriction")!;
         else
             foreach (var modelText in new string[] { "complexContent", "simpleContent" })
             {
-                IXdmNode model = XsdNodes.FirstXSChild(node, modelText);
+                IXdmNode? model = XsdNodes.FirstXSChild(node, modelText);
                 if (model != null)
                 {
-                    deriv = XsdNodes.FirstXSChild(model, "restriction");
+                    deriv = XsdNodes.FirstXSChild(model, "restriction")!;
                     if (deriv == null)
-                        deriv = XsdNodes.FirstXSChild(model, "extension");
+                        deriv = XsdNodes.FirstXSChild(model, "extension")!;
                     break;
                 }
             }
         if (deriv == null)
             return false;
-        string @base = XsdNodes.Attr(deriv, "base");
+        string? @base = XsdNodes.Attr(deriv, "base");
         if (@base == null)
             return false;
         XsdName baseName = XsdNodes.ResolveQName(deriv, @base);
@@ -422,20 +422,20 @@ sealed class XsdCompiler
         applied.Reverse();
         foreach (var w in applied)
         {
-            string name = XsdNodes.DeclName(w.Node());
-            XsdName k = new XsdName(w.Sd .tns, name);
-            string kind = XsdNodes.LocalName(w.Node());
+            string name = XsdNodes.DeclName(w.Node);
+            XsdName k = new XsdName(w.Sd.tns, name);
+            string kind = XsdNodes.LocalName(w.Node);
             bool found = false;
             switch (kind)
             {
                 case "simpleType":
                 case "complexType":
                 {
-                    IXsdType orig = this.schema.types.Get(k);
+                    IXsdType? orig = this.schema!.types.Get(k);
                     if (orig is XsdComplexType ct)
                     {
                         XsdComplexType copy = ct.ShallowCopy;
-                        this.redefineType.Put(k, copy);
+                        this.redefineType[k] = copy;
                         // The type that is redefined has to be correct as well
                         this.allCTs.Add(copy);
                         found = true;
@@ -443,27 +443,27 @@ sealed class XsdCompiler
                     else
                         if (orig is XsdSimpleType st)
                         {
-                            this.redefineType.Put(k, st.ShallowCopy);
+                            this.redefineType[k] = st.ShallowCopy;
                             found = true;
                         }
                     break;
                 }
                 case "group":
                 {
-                    XsdModelGroup orig = this.groups.Get(k);
+                    XsdModelGroup? orig = this.groups.Get(k);
                     if (orig != null)
                     {
-                        this.redefineGroup.Put(k, orig.ShallowCopy);
+                        this.redefineGroup[k] = orig.ShallowCopy;
                         found = true;
                     }
                     break;
                 }
                 case "attributeGroup":
                 {
-                    XsdAttributeGroup orig = this.attrGroups.Get(k);
+                    XsdAttributeGroup? orig = this.attrGroups.Get(k);
                     if (orig != null)
                     {
-                        this.redefineAttrGroup.Put(k, orig.ShallowCopy);
+                        this.redefineAttrGroup[k] = orig.ShallowCopy;
                         found = true;
                     }
                     break;
@@ -478,48 +478,48 @@ sealed class XsdCompiler
             {
                 case "simpleType":
                 {
-                    if (!RedefineSelfDerives(w.Node(), k))
+                    if (!RedefineSelfDerives(w.Node, k))
                         throw Invalid("src-redefine.5", "redefined simpleType " + k + " must restrict itself");
-                    if (!(this.schema.types.Get(k) is XsdSimpleType st))
+                    if (!(this.schema!.types.Get(k) is XsdSimpleType st))
                         throw Invalid("src-redefine.5", "redefined simpleType " + k + " redefines a complex type");
                     st.Reset(k);
-                    this.simpleTypes.ParseSimpleTypeInto(st, w.Node());
+                    this.simpleTypes.ParseSimpleTypeInto(st, w.Node);
                     break;
                 }
                 case "complexType":
                 {
-                    if (!RedefineSelfDerives(w.Node(), k))
+                    if (!RedefineSelfDerives(w.Node, k))
                         throw Invalid("src-redefine.6", "redefined complexType " + k + " must derive from itself");
-                    if (!(this.schema.types.Get(k) is XsdComplexType ct))
+                    if (!(this.schema!.types.Get(k) is XsdComplexType ct))
                         throw Invalid("src-redefine.6", "redefined complexType " + k + " redefines a simple type");
                     ct.Reset(k);
-                    this.components.ParseComplexTypeInto(ct, w.Node());
+                    this.components.ParseComplexTypeInto(ct, w.Node);
                     break;
                 }
                 case "group":
                 {
-                    XsdModelGroup group = this.components.ParseGroupBody(w.Node());
+                    XsdModelGroup group = this.components.ParseGroupBody(w.Node);
                     // src-redefine.6.2.2: with no self-reference the redefinition must be
                     // a valid restriction of the original
-                    if (!RedefineHasSelfRef(w.Node(), "group", k))
+                    if (!RedefineHasSelfRef(w.Node, "group", k))
                     {
-                        XsdRestrictionChecker rc = new XsdRestrictionChecker(this.schema);
+                        XsdRestrictionChecker rc = new XsdRestrictionChecker(this.schema!);
                         XsdParticle rp = new XsdParticle(1, 1, group);
-                        XsdParticle bp = new XsdParticle(1, 1, this.redefineGroup.Get(k));
+                        XsdParticle bp = new XsdParticle(1, 1, this.redefineGroup.GetValueOrDefault(k)!);
                         if (!rc.ParticleRestrictsOK(rp, bp))
                             throw Invalid("src-redefine.6.2.2", "redefined group " + k + " is not a valid restriction of the original");
                     }
-                    this.groups.Get(k).AssignFrom(group);
+                    this.groups.Get(k)!.AssignFrom(group);
                     break;
                 }
                 case "attributeGroup":
                 {
-                    XsdAttributeGroup ag = this.components.ParseAttrGroupBody(w.Node());
+                    XsdAttributeGroup ag = this.components.ParseAttrGroupBody(w.Node);
                     // src-redefine.7.2.2: with no self-reference the uses must be a valid
                     // restriction of the original's
-                    if (!RedefineHasSelfRef(w.Node(), "attributeGroup", k))
-                        AttrGroupRestrictsOK(ag, this.redefineAttrGroup.Get(k), k);
-                    this.attrGroups.Get(k).AssignFrom(ag);
+                    if (!RedefineHasSelfRef(w.Node, "attributeGroup", k))
+                        AttrGroupRestrictsOK(ag, this.redefineAttrGroup.GetValueOrDefault(k)!, k);
+                    this.attrGroups.Get(k)!.AssignFrom(ag);
                     break;
                 }
                 default:
@@ -538,18 +538,18 @@ sealed class XsdCompiler
     {
         List<Work> of = new();
         foreach (var w in redefs)
-            if (XsdNodes.IsXS(w.Node(), kind) && new XsdName(w.Sd .tns, XsdNodes.DeclName(w.Node())).Equals(name))
+            if (XsdNodes.IsXS(w.Node, kind) && new XsdName(w.Sd.tns, XsdNodes.DeclName(w.Node)).Equals(name))
                 of.Add(w);
-        if (of.IsEmpty)
+        if (of.Count == 0)
             return;
-        redefs.RemoveAll(of);
+        redefs.RemoveAll(of.Contains);
         ApplyRedefinitions(of);
     }
 
     /// <summary>go-xslt <code>checkSubstGroupCycles</code>.</summary>
     private void CheckSubstGroupCycles()
     {
-        foreach (var start in this.schema.elements.Values)
+        foreach (var start in this.schema!.elements.Values)
         {
             // Iterative DFS over the affiliation graph; a name on the current path
             // reached again is a cycle
@@ -559,11 +559,11 @@ sealed class XsdCompiler
             onPath.Add(start.name);
             pathDecls.Add(start);
             pathIndex.Add((0));
-            while (pathDecls.IsNotEmpty)
+            while (pathDecls.Count != 0)
             {
                 int top = pathDecls.Count - 1;
-                XsdElementDecl decl = pathDecls.Get(top);
-                int index = pathIndex.Get(top).Value;
+                XsdElementDecl decl = pathDecls[top];
+                int index = pathIndex[top];
                 if (index >= decl.substGroups.Count)
                 {
                     onPath.Remove(decl.name);
@@ -572,7 +572,7 @@ sealed class XsdCompiler
                     continue;
                 }
                 pathIndex.Set(top, (index + 1));
-                XsdElementDecl head = this.schema.elements.Get(decl.substGroups.Get(index));
+                XsdElementDecl? head = this.schema.elements.Get(decl.substGroups[index]);
                 if (head == null)
                     continue;
                 if (onPath.Contains(head.name))
@@ -587,7 +587,7 @@ sealed class XsdCompiler
     /// <summary>go-xslt <code>buildSubstitutionGroups</code>: index each head to its direct members.</summary>
     private void BuildSubstitutionGroups()
     {
-        foreach (var decl in this.schema.elements.Values)
+        foreach (var decl in this.schema!.elements.Values)
             foreach (var head in decl.substGroups)
                 this.schema.substMembers.ComputeIfAbsent(head, k => new()).Add(decl);
     }
@@ -599,19 +599,19 @@ sealed class XsdCompiler
     /// </summary>
     private void InheritSubstGroupTypes()
     {
-        foreach (var decl in this.schema.elements.Values)
+        foreach (var decl in this.schema!.elements.Values)
         {
-            if (!decl.typeDefaulted || decl.substGroups.IsEmpty)
+            if (!decl.typeDefaulted || decl.substGroups.Count == 0)
                 continue;
             HashSet<XsdName> seen = new();
             XsdElementDecl cur = decl;
-            while (cur.substGroups.IsNotEmpty && !seen.Contains(cur.name))
+            while (cur.substGroups.Count != 0 && !seen.Contains(cur.name))
             {
                 seen.Add(cur.name);
-                XsdElementDecl head = this.schema.elements.Get(cur.substGroups.FirstOrNull);
+                XsdElementDecl? head = this.schema.elements.Get(cur.substGroups[0]);
                 if (head == null)
                     break;
-                if (!head.typeDefaulted || head.substGroups.IsEmpty)
+                if (!head.typeDefaulted || head.substGroups.Count == 0)
                 {
                     if (head.type != null)
                         decl.type = head.type;
@@ -628,10 +628,10 @@ sealed class XsdCompiler
     /// </summary>
     private void CheckTypeCycles()
     {
-        foreach (var entry in this.schema.types.EntrySet())
+        foreach (var entry in this.schema!.types)
         {
             HashSet<IXsdType> seen = new();
-            IXsdType cur = entry.Value;
+            IXsdType? cur = entry.Value;
             for (int n = 0; cur != null && n < 256; n++)
             {
                 if (!seen.Add(cur))
@@ -663,7 +663,7 @@ sealed class XsdCompiler
         {
             if (!(@in.Base is XsdComplexType ct) || ct.kind != XsdContentKind.Simple)
                 continue;
-            XsdSimpleType bst = XsdComponentParser.SimpleContentType(@in.Base);
+            XsdSimpleType? bst = XsdComponentParser.SimpleContentType(@in.Base);
             if (bst != null && !XsdSimpleType.IsURTypeOf(bst) && !XsdComponentChecks.TypeRestrictsFrom(@in.St, bst))
                 throw Invalid("derivation-ok-restriction.5.1.1", "the inline simple type is not derived from the base's content type");
         }
@@ -681,11 +681,11 @@ sealed class XsdCompiler
         CheckInlinedSimpleTypes();
         foreach (var ve in this.valuedElements)
         {
-            CheckValueConstraint(ve.Decl .type, ve.Node());
-            if (ve.Decl .type is XsdComplexType ct &&
+            CheckValueConstraint(ve.Decl.type, ve.Node);
+            if (ve.Decl.type is XsdComplexType ct &&
                 ct.kind == XsdContentKind.Mixed &&
-                !XsdComponentChecks.ParticleEmptiable(this.schema.EffectiveParticle(ct), 0))
-                throw Invalid("cos-valid-default.2.2.2", "element " + ve.Decl .name.Local + " has a value constraint, but its type requires child elements");
+                !XsdComponentChecks.ParticleEmptiable(this.schema!.EffectiveParticle(ct), 0))
+                throw Invalid("cos-valid-default.2.2.2", "element " + ve.Decl.name.Local + " has a value constraint, but its type requires child elements");
         }
     }
 
@@ -695,8 +695,8 @@ sealed class XsdCompiler
     /// </summary>
     private static string? BlockedMethod(IXsdType? type, IXsdType? @base, HashSet<string> blocked)
     {
-        XsdComplexType bc = @base is XsdComplexType x ? x : null;
-        if (type == @base || (blocked.IsEmpty && (bc == null || bc.block.IsEmpty)))
+        XsdComplexType? bc = @base is XsdComplexType x ? x : null;
+        if (type == @base || (blocked.Count == 0 && (bc == null || bc.block.Count == 0)))
             return null;
         foreach (var method in XsdDerivation.DerivationMethodsTo(type, @base))
             if (blocked.Contains(method) || (bc != null && bc.block.Contains(method)))
@@ -711,9 +711,9 @@ sealed class XsdCompiler
         foreach (var ct in this.allCTs)
         {
             int n = 0;
-            foreach (var use in this.schema.EffectiveAttrs(ct).Uses())
+            foreach (var use in this.schema!.EffectiveAttrs(ct).Uses)
             {
-                if (use.prohibited || use.decl.type == null)
+                if (use.prohibited || use.decl!.type == null)
                     continue;
                 if (use.decl.type.ResolvePrim() == AtomicType.Id)
                 {
@@ -738,23 +738,23 @@ sealed class XsdCompiler
         List<bool> typesHard = new();
         types.Add(node);
         typesHard.Add(false);
-        while (types.IsNotEmpty)
+        while (types.Count != 0)
         {
             IXdmNode type = types.RemoveLast();
-            bool outerHard = typesHard.RemoveLast().Value;
+            bool outerHard = typesHard.RemoveLast();
             foreach (var child in XsdNodes.Children(type))
             {
-                string @ref = null;
+                string? @ref = null;
                 bool hard = true;
                 if (XsdNodes.IsXS(child, "restriction"))
-                    @ref = XsdNodes.Attr(child, "base");
+                    @ref = XsdNodes.Attr(child, "base")!;
                 else
                     if (XsdNodes.IsXS(child, "list"))
-                        @ref = XsdNodes.Attr(child, "itemType");
+                        @ref = XsdNodes.Attr(child, "itemType")!;
                     else
                         if (XsdNodes.IsXS(child, "union"))
                         {
-                            @ref = XsdNodes.Attr(child, "memberTypes");
+                            @ref = XsdNodes.Attr(child, "memberTypes")!;
                             hard = false;
                         }
                         else
@@ -791,7 +791,7 @@ sealed class XsdCompiler
     /// </summary>
     private void VisitSimpleType(XsdName name, Dictionary<XsdName, Work> byName, List<Work> redefs, Dictionary<XsdName, int> visited, List<XsdName> stack, List<bool> edgeHard, List<Work> order, bool[] hardCycle)
     {
-        int? state = visited.Get(name);
+        int? state = visited.GetValueOrDefault(name);
         if (state != null && state.Value == 1)
         {
             // Back edge to a type on the current path: a circular derivation. In
@@ -802,12 +802,12 @@ sealed class XsdCompiler
                 hardCycle[0] = true;
                 return;
             }
-            bool hardInLoop = edgeHard.LastOrNull .Value;
+            bool hardInLoop = edgeHard[^1];
             for (int i = stack.Count - 1; i >= 0 && !hardInLoop; i--)
             {
-                if (stack.Get(i).Equals(name))
+                if (stack[i].Equals(name))
                     break;
-                hardInLoop = edgeHard.Get(i - 1).Value;
+                hardInLoop = edgeHard[i - 1];
             }
             if (hardInLoop)
                 hardCycle[0] = true;
@@ -818,18 +818,18 @@ sealed class XsdCompiler
         EnterNesting();
         try
         {
-            visited.Put(name, (1));
+            visited[name] = (1);
             stack.Add(name);
-            Work w = byName.Get(name);
+            Work? w = byName.GetValueOrDefault(name);
             if (w != null)
             {
-                List<StDep> deps = SimpleTypeDeps(w.Node());
+                List<StDep> deps = SimpleTypeDeps(w.Node);
                 // The redefinitions of the type are built right after it, so what
                 // they depend on (other than the type they redefine) comes first
                 foreach (var r in redefs)
-                    if (XsdNodes.IsXS(r.Node(), "simpleType") && new XsdName(r.Sd .tns, XsdNodes.DeclName(r.Node())).Equals(name))
-                        foreach (var dep in SimpleTypeDeps(r.Node()))
-                            if (!dep.Name .Equals(name))
+                    if (XsdNodes.IsXS(r.Node, "simpleType") && new XsdName(r.Sd.tns, XsdNodes.DeclName(r.Node)).Equals(name))
+                        foreach (var dep in SimpleTypeDeps(r.Node))
+                            if (!dep.Name.Equals(name))
                                 deps.Add(dep);
                 foreach (var dep in deps)
                 {
@@ -840,7 +840,7 @@ sealed class XsdCompiler
                 order.Add(w);
             }
             stack.RemoveLast();
-            visited.Put(name, (2));
+            visited[name] = (2);
         }
         finally
         {
@@ -863,20 +863,20 @@ sealed class XsdCompiler
         EnterNesting();
         try
         {
-            Work w = byName.Get(name);
+            Work? w = byName.GetValueOrDefault(name);
             if (w != null)
             {
                 // The redefinitions of the group are built right after it, so the
                 // groups they refer to come first too
-                List<IXdmNode> defs = new(w.Node());
+                List<IXdmNode> defs = [w.Node];
                 foreach (var r in redefs)
-                    if (XsdNodes.IsXS(r.Node(), "attributeGroup") && new XsdName(r.Sd .tns, XsdNodes.DeclName(r.Node())).Equals(name))
-                        defs.Add(r.Node());
+                    if (XsdNodes.IsXS(r.Node, "attributeGroup") && new XsdName(r.Sd.tns, XsdNodes.DeclName(r.Node)).Equals(name))
+                        defs.Add(r.Node);
                 foreach (var def in defs)
                     foreach (var child in XsdNodes.Children(def))
                         if (XsdNodes.IsXS(child, "attributeGroup"))
                         {
-                            string @ref = XsdNodes.Attr(child, "ref");
+                            string? @ref = XsdNodes.Attr(child, "ref");
                             if (@ref != null)
                                 VisitAttrGroup(XsdNodes.ResolveQName(child, @ref), byName, redefs, visited, order);
                         }
@@ -898,14 +898,14 @@ sealed class XsdCompiler
     {
         foreach (var kind in new string[] { "simpleContent", "complexContent" })
         {
-            IXdmNode content = XsdNodes.FirstXSChild(node, kind);
+            IXdmNode? content = XsdNodes.FirstXSChild(node, kind);
             if (content != null)
                 foreach (var derivText in new string[] { "restriction", "extension" })
                 {
-                    IXdmNode deriv = XsdNodes.FirstXSChild(content, derivText);
+                    IXdmNode? deriv = XsdNodes.FirstXSChild(content, derivText);
                     if (deriv != null)
                     {
-                        string @base = XsdNodes.Attr(deriv, "base");
+                        string? @base = XsdNodes.Attr(deriv, "base");
                         if (@base != null)
                             return XsdNodes.ResolveQName(deriv, @base);
                     }
@@ -929,24 +929,24 @@ sealed class XsdCompiler
         EnterNesting();
         try
         {
-            Work w = complexW.Get(indexCount);
+            Work w = complexW[indexCount];
             List<XsdName> bases = new();
-            XsdName @base = ComplexTypeBase(w.Node());
+            XsdName? @base = ComplexTypeBase(w.Node);
             if (@base != null)
                 bases.Add(@base);
             // The redefinitions of the type are built right after it, so their
             // bases come first too
-            XsdName name = new XsdName(w.Sd .tns, XsdNodes.DeclName(w.Node()));
+            XsdName name = new XsdName(w.Sd.tns, XsdNodes.DeclName(w.Node));
             foreach (var r in redefs)
-                if (XsdNodes.IsXS(r.Node(), "complexType") && new XsdName(r.Sd .tns, XsdNodes.DeclName(r.Node())).Equals(name))
+                if (XsdNodes.IsXS(r.Node, "complexType") && new XsdName(r.Sd.tns, XsdNodes.DeclName(r.Node)).Equals(name))
                 {
-                    XsdName redefBase = ComplexTypeBase(r.Node());
+                    XsdName? redefBase = ComplexTypeBase(r.Node);
                     if (redefBase != null)
                         bases.Add(redefBase);
                 }
             foreach (var b in bases)
             {
-                int? j = index.Get(b);
+                int? j = index.GetValueOrDefault(b);
                 if (j != null && j.Value != indexCount)
                     EmitComplexType(j.Value, complexW, redefs, index, emitted, order);
             }
@@ -1031,8 +1031,8 @@ sealed class XsdCompiler
             {
                 if (!XsdNodes.IsXS(doc, "documentation"))
                     continue;
-                string lang = XsdNodes.AttrNS(doc, XsdConstants.NsXml, "lang");
-                ret.Add(new XsdDocumentation(lang == null ? "" : lang.Strip(), XsdNodes.AttrOrEmpty(doc, "source"), doc.StringValue .Strip()));
+                string? lang = XsdNodes.AttrNS(doc, XsdConstants.NsXml, "lang");
+                ret.Add(new XsdDocumentation(lang == null ? "" : JavaText.Strip(lang), XsdNodes.AttrOrEmpty(doc, "source"), JavaText.Strip(doc.StringValue)));
             }
         }
         return ret;
@@ -1071,7 +1071,7 @@ sealed class XsdCompiler
     /// </summary>
     internal static bool WithinRedefine(IXdmNode node)
     {
-        for (IXdmNode p = node.Parent; p != null; p = p.Parent)
+        for (IXdmNode? p = node.Parent; p != null; p = p.Parent)
         {
             if (XsdNodes.IsXS(p, "redefine"))
                 return true;
@@ -1136,13 +1136,13 @@ sealed class XsdCompiler
             return null;
         if ("error".Equals(local))
             return XsdSimpleType.Error;
-        XsdSimpleType list = BuiltinList(local);
+        XsdSimpleType? list = BuiltinList(local);
         if (list != null)
             return list;
-        AtomicType atom = BuiltinAtom(local);
+        AtomicType? atom = BuiltinAtom(local);
         if (atom == null)
             return null;
-        XsdSimpleType ret = XsdSimpleType.Builtin(atom);
+        XsdSimpleType ret = XsdSimpleType.Builtin(atom.Value);
         if (atom == AtomicType.DateTimeStamp)
         {
             // dateTimeStamp carries {explicitTimezone: required, fixed}
@@ -1165,25 +1165,25 @@ sealed class XsdCompiler
         {
             if (IsXsd10 && IsXsd11OnlyBuiltin(n.Local))
                 throw Invalid("src-resolve", "xs:" + n.Local + " is an XSD 1.1 type");
-            XsdSimpleType builtin = BuiltinSimpleType(n.Local, this.version);
+            XsdSimpleType? builtin = BuiltinSimpleType(n.Local, this.version);
             if (builtin != null)
                 return builtin;
             if ("anyType".Equals(n.Local))
                 return XsdComplexType.AnyType();
             // The XSD namespace is not closed to user declarations: the schema for
             // schemas declares a handful of global simple types in it
-            IXsdType declared = this.schema.types.Get(n);
+            IXsdType? declared = this.schema!.types.Get(n);
             if (declared != null)
                 return declared;
             throw Invalid("src-resolve", "unknown built-in type xs:" + n.Local);
         }
         if (WithinRedefine(node))
         {
-            IXsdType orig = this.redefineType.Get(n);
+            IXsdType? orig = this.redefineType.GetValueOrDefault(n);
             if (orig != null)
                 return orig;
         }
-        IXsdType type = this.schema.types.Get(n);
+        IXsdType? type = this.schema!.types.Get(n);
         if (type != null)
         {
             if (!ReachableNS(n.Space))
@@ -1205,17 +1205,17 @@ sealed class XsdCompiler
         {
             return ResolveType(node, qName);
         }
-        catch (XsdInvalidException ex)
+        catch (XsdInvalidException)
         {
             if (!IsXsd10)
-                throw ex;
+                throw;
             XsdName n = XsdNodes.ResolveQName(node, qName);
-            if (!this.schema.types.ContainsKey(n) &&
+            if (!this.schema!.types.ContainsKey(n) &&
                 !XsdConstants.NsXs.Equals(n.Space) &&
                 ReachableNS(n.Space) &&
-                XsdLexHelper.ValidQNameLexical(qName.Strip()))
+                XsdLexHelper.ValidQNameLexical(JavaText.Strip(qName)))
                 return XsdSimpleType.Absent;
-            throw ex;
+            throw;
         }
     }
 
@@ -1234,12 +1234,12 @@ sealed class XsdCompiler
     /// </summary>
     internal void CheckValueConstraint(IXsdType? type, IXdmNode node)
     {
-        string v = XsdNodes.Attr(node, "fixed");
+        string? v = XsdNodes.Attr(node, "fixed");
         if (v == null)
-            v = XsdNodes.Attr(node, "default");
+            v = XsdNodes.Attr(node, "default")!;
         if (v == null)
             return;
-        XsdSimpleType st = null;
+        XsdSimpleType? st = null;
         if (type is XsdSimpleType simple)
             st = simple;
         else
@@ -1271,7 +1271,7 @@ sealed class XsdCompiler
             throw Invalid("", "value constraint " +
                 XsdLexHelper.Quote(v) +
                 " is not valid for the type: " +
-                ex.Error .Message);
+                ex.Error.Message);
         }
     }
 
@@ -1299,33 +1299,33 @@ sealed class XsdCompiler
         decl.docs = DocsOf(node);
         decl.msgs = XsdMessages.MessagesOf(node);
         decl.nillable = XsdNodes.AttrIs(node, "nillable", "true");
-        string block = XsdNodes.Attr(node, "block");
+        string? block = XsdNodes.Attr(node, "block");
         if (block != null)
             decl.blocked = XsdDerivation.ParseBlockSet(block);
         else
-            if (!this.blockDefault.IsEmpty)
+            if (this.blockDefault.Length != 0)
                 decl.blocked = XsdDerivation.ParseBlockSet(this.blockDefault);
-        string final = XsdNodes.Attr(node, "final");
+        string? final = XsdNodes.Attr(node, "final");
         if (final != null)
             decl.final = XsdDerivation.ParseBlockSet(final);
         else
-            if (!this.finalDefault.IsEmpty)
+            if (this.finalDefault.Length != 0)
                 decl.final = XsdDerivation.ParseBlockSet(this.finalDefault);
-        string @default = XsdNodes.Attr(node, "default");
+        string? @default = XsdNodes.Attr(node, "default");
         if (@default != null)
         {
             decl.@default = @default;
             decl.hasDefault = true;
         }
-        string @fixed = XsdNodes.Attr(node, "fixed");
+        string? @fixed = XsdNodes.Attr(node, "fixed");
         if (@fixed != null)
         {
-            decl.@fixedText = @fixed;
+            decl.@fixed = @fixed;
             decl.hasFixed = true;
         }
         if (decl.hasDefault || decl.hasFixed)
             decl.valueConstraintScope = XsdNodes.NamespaceScopeOf(node);
-        string typeRef = XsdNodes.Attr(node, "type");
+        string? typeRef = XsdNodes.Attr(node, "type");
         if (typeRef != null)
         {
             IXsdType type = ResolveTypeTolerant(node, typeRef);
@@ -1334,7 +1334,7 @@ sealed class XsdCompiler
             decl.type = type;
             return;
         }
-        IXdmNode inlineST = XsdNodes.FirstXSChild(node, "simpleType");
+        IXdmNode? inlineST = XsdNodes.FirstXSChild(node, "simpleType");
         if (inlineST != null)
         {
             XsdSimpleType st = new XsdSimpleType();
@@ -1342,7 +1342,7 @@ sealed class XsdCompiler
             decl.type = st;
             return;
         }
-        IXdmNode inlineCT = XsdNodes.FirstXSChild(node, "complexType");
+        IXdmNode? inlineCT = XsdNodes.FirstXSChild(node, "complexType");
         if (inlineCT != null)
         {
             XsdComplexType ct = new XsdComplexType();
@@ -1362,7 +1362,7 @@ sealed class XsdCompiler
     /// </summary>
     internal XsdSimpleType AttributeType(IXdmNode node)
     {
-        string typeRef = XsdNodes.Attr(node, "type");
+        string? typeRef = XsdNodes.Attr(node, "type");
         if (typeRef != null)
         {
             IXsdType type = ResolveTypeTolerant(node, typeRef);
@@ -1372,7 +1372,7 @@ sealed class XsdCompiler
                 this.simpleTypes.CheckNotationUsable(st);
             return st;
         }
-        IXdmNode inline = XsdNodes.FirstXSChild(node, "simpleType");
+        IXdmNode? inline = XsdNodes.FirstXSChild(node, "simpleType");
         if (inline != null)
         {
             XsdSimpleType st = new XsdSimpleType();
@@ -1396,16 +1396,16 @@ sealed class XsdCompiler
     private void CreateValidationCaches()
     {
         HashSet<object> seen = new();
-        List<object> stack = new();
-        stack.AddAll(this.schema.types.Values);
-        stack.AddAll(this.allCTs);
+        List<object?> stack = new();
+        stack.AddRange(this.schema!.types.Values);
+        stack.AddRange(this.allCTs);
         foreach (var decl in this.schema.elements.Values)
             stack.Add(decl);
         foreach (var decl in this.schema.attributes.Values)
             stack.Add(decl.type);
-        while (stack.IsNotEmpty)
+        while (stack.Count != 0)
         {
-            object cur = stack.RemoveLast();
+            object? cur = stack.RemoveLast();
             if (cur == null || cur == XsdSimpleType.Absent || cur == XsdSimpleType.Error || !seen.Add(cur))
                 continue;
             switch (cur)
@@ -1413,30 +1413,30 @@ sealed class XsdCompiler
                 case XsdSimpleType st :
                 {
                     st.CreateValidationCache();
-                    stack.Add(st.@base);
-                    stack.Add(st.item);
-                    stack.AddAll(st.members);
+                    stack.Add(st.@base!);
+                    stack.Add(st.item!);
+                    stack.AddRange(st.members);
                 }
 break;
                 case XsdComplexType ct :
                 {
                     stack.Add(ct.baseType);
-                    stack.Add(ct.simpleType);
+                    stack.Add(ct.simpleType!);
                     foreach (var use in ct.attrUses)
                         if (use.decl != null)
                             stack.Add(use.decl.type);
-                    stack.Add(ct.particle);
+                    stack.Add(ct.particle!);
                 }
 break;
                 case XsdParticle particle : stack.Add(particle.term);
 break;
-                case XsdModelGroup group : stack.AddAll(group.particles);
+                case XsdModelGroup group : stack.AddRange(group.particles);
 break;
                 case XsdElementDecl decl :
                 {
-                    stack.Add(decl.type);
+                    stack.Add(decl.type!);
                     foreach (var alt in decl.alternatives)
-                        stack.Add(alt.type);
+                        stack.Add(alt.type!);
                 }
 break;
                 default :
@@ -1452,30 +1452,30 @@ break;
     /// Record a schema document the compile read from disk in the schema being
     /// compiled (see XsdSchema.isCompiledDocument(String)).
     /// </summary>
-    void NoteLoadedDocument(string path, byte[] data)
+    internal void NoteLoadedDocument(string path, byte[] data)
     {
-        this.schema.loadedDocs.PutIfAbsent(path, new string(data, StandardCharsets.Iso88591));
+        this.schema!.loadedDocs.TryAdd(path, System.Text.Encoding.Latin1.GetString(data));
     }
 
     /// <summary>Compile a schema set (go-xslt <code>compile</code>).</summary>
-    XsdSchema Compile(List<XsdSchemaSource> sources)
+    internal XsdSchema Compile(List<XsdSchemaSource> sources)
     {
-        if (sources.IsEmpty)
+        if (sources.Count == 0)
         {
             // No schema documents: only the built-in components, and whatever the
             // instance's hints or xsi:type name
-            XsdSchema ret = Compile(new(XsdSchemaSource.OfText(EmptySchemaDoc, null)));
+            XsdSchema ret = Compile([XsdSchemaSource.OfText(EmptySchemaDoc, null)]);
             ret.sourceDocs.Clear();
             return ret;
         }
-        XsdSchemaSource primarySource = sources.Get(0);
-        IXdmNode primary = XsdNodes.RootElement(ParseDocument(primarySource, "schema"));
+        XsdSchemaSource primarySource = sources[0];
+        IXdmNode? primary = XsdNodes.RootElement(ParseDocument(primarySource, "schema"));
         if (!IsSchemaElement(primary))
             throw Invalid("", "document element is not xs:schema");
 
-        string baseDir = primarySource.BaseDir;
+        string? baseDir = primarySource.BaseDir;
         this.schema = new XsdSchema(this.version, baseDir, this.fileAccess);
-        this.schema.sourceDocs.AddAll(sources);
+        this.schema.sourceDocs.AddRange(sources);
         SeedXSIAttributes(this.schema);
 
         // Resolve the include/import graph into a flat list of documents. Seed
@@ -1483,13 +1483,13 @@ break;
         List<XsdSchemaDocument> collected = new();
         HashSet<string> visited = new();
         visited.Add("c:" + primarySource.ContentKey);
-        visited.Add(XsdDocumentCollector.ContentKey(XsdNodes.AttrOrEmpty(primary, "targetNamespace"), primarySource.ContentKey));
-        this.collector.Collect(primary, baseDir, "", collected, visited, "");
+        visited.Add(XsdDocumentCollector.ContentKey(XsdNodes.AttrOrEmpty(primary!, "targetNamespace"), primarySource.ContentKey));
+        this.collector.Collect(primary!, baseDir, "", collected, visited, "");
         // Every supplied document contributes components, not just the entry one;
         // documents already reached through the graph are skipped
         for (int i = 1; i < sources.Count; ++i)
         {
-            XsdSchemaSource source = sources.Get(i);
+            XsdSchemaSource source = sources[i];
             string key = source.ContentKey;
             if (visited.Contains("c:" + key) || visited.Contains("overridden:" + key))
                 continue;
@@ -1499,17 +1499,17 @@ break;
             {
                 extra = source.Parse();
             }
-            catch (System.Xml.XmlException ex)
+            catch (System.Xml.XmlException)
             {
                 // A supplementary document we cannot read simply contributes no
                 // components
                 continue;
             }
-            IXdmNode el = XsdNodes.RootElement(extra);
+            IXdmNode? el = XsdNodes.RootElement(extra);
             if (!IsSchemaElement(el))
                 continue;
-            visited.Add(XsdDocumentCollector.ContentKey(XsdNodes.AttrOrEmpty(el, "targetNamespace"), key));
-            this.collector.Collect(el, source.BaseDir, "", collected, visited, "");
+            visited.Add(XsdDocumentCollector.ContentKey(XsdNodes.AttrOrEmpty(el!, "targetNamespace"), key));
+            this.collector.Collect(el!, source.BaseDir, "", collected, visited, "");
         }
         foreach (var sd in collected)
         {
@@ -1563,12 +1563,12 @@ break;
                             throw Invalid("", "duplicate type definition " + k);
                         if ("simpleType".Equals(local))
                         {
-                            this.schema.types.Put(k, new XsdSimpleType(k));
+                            this.schema.types[k] = new XsdSimpleType(k);
                             simpleW.Add(new Work(sd, child));
                         }
                         else
                         {
-                            this.schema.types.Put(k, new XsdComplexType(k));
+                            this.schema.types[k] = new XsdComplexType(k);
                             complexW.Add(new Work(sd, child));
                         }
                         break;
@@ -1578,7 +1578,7 @@ break;
                         XsdName k = Named(sd, child);
                         if (this.schema.elements.ContainsKey(k))
                             throw Invalid("", "duplicate element declaration " + k);
-                        this.schema.elements.Put(k, new XsdElementDecl(k));
+                        this.schema.elements[k] = new XsdElementDecl(k);
                         elemW.Add(new Work(sd, child));
                         break;
                     }
@@ -1589,7 +1589,7 @@ break;
                             throw Invalid("no-xsi", "an attribute declaration cannot target the XSI namespace");
                         if (this.schema.attributes.ContainsKey(k))
                             throw Invalid("", "duplicate attribute declaration " + k);
-                        this.schema.attributes.Put(k, new XsdAttributeDecl(k));
+                        this.schema.attributes[k] = new XsdAttributeDecl(k);
                         attrW.Add(new Work(sd, child));
                         break;
                     }
@@ -1598,7 +1598,7 @@ break;
                         XsdName k = Named(sd, child);
                         if (this.groups.ContainsKey(k))
                             throw Invalid("sch-props-correct.2", "duplicate group definition " + k);
-                        this.groups.Put(k, new XsdModelGroup());
+                        this.groups[k] = new XsdModelGroup();
                         groupW.Add(new Work(sd, child));
                         break;
                     }
@@ -1607,7 +1607,7 @@ break;
                         XsdName k = Named(sd, child);
                         if (this.attrGroups.ContainsKey(k))
                             throw Invalid("sch-props-correct.2", "duplicate attributeGroup definition " + k);
-                        this.attrGroups.Put(k, new XsdAttributeGroup());
+                        this.attrGroups[k] = new XsdAttributeGroup();
                         agw.Add(new Work(sd, child));
                         break;
                     }
@@ -1651,51 +1651,51 @@ break;
         // type deriving from it)
         Dictionary<XsdName, Work> simpleByName = new();
         foreach (var w in simpleW)
-            simpleByName.Put(new XsdName(w.Sd .tns, XsdNodes.DeclName(w.Node())), w);
+            simpleByName[new XsdName(w.Sd.tns, XsdNodes.DeclName(w.Node))] = w;
         List<Work> simpleOrder = new();
         Dictionary<XsdName, int> simpleVisited = new();
         bool[] hardCycle = { false };
         foreach (var w in simpleW)
-            VisitSimpleType(new XsdName(w.Sd .tns, XsdNodes.DeclName(w.Node())), simpleByName, typeRedefs, simpleVisited, new(), new(), simpleOrder, hardCycle);
+            VisitSimpleType(new XsdName(w.Sd.tns, XsdNodes.DeclName(w.Node)), simpleByName, typeRedefs, simpleVisited, new(), new(), simpleOrder, hardCycle);
         if (hardCycle[0])
             throw Invalid("", "circular simpleType derivation");
         foreach (var w in simpleOrder)
         {
             SetDoc(w.Sd);
-            string name = XsdNodes.DeclName(w.Node());
-            if (!(this.schema.types.Get(new XsdName(w.Sd .tns, name)) is XsdSimpleType st))
+            string name = XsdNodes.DeclName(w.Node);
+            if (!(this.schema.types.Get(new XsdName(w.Sd.tns, name)) is XsdSimpleType st))
                 throw Invalid("", "conflicting definitions for type " + name);
-            this.simpleTypes.ParseSimpleTypeInto(st, w.Node());
-            ApplyRedefinitionsOf(typeRedefs, "simpleType", new XsdName(w.Sd .tns, name));
+            this.simpleTypes.ParseSimpleTypeInto(st, w.Node);
+            ApplyRedefinitionsOf(typeRedefs, "simpleType", new XsdName(w.Sd.tns, name));
         }
         foreach (var w in attrW)
         {
             SetDoc(w.Sd);
-            ParseGlobalAttribute(w.Node());
+            ParseGlobalAttribute(w.Node);
         }
         foreach (var w in groupW)
         {
             SetDoc(w.Sd);
-            XsdModelGroup group = this.components.ParseGroupBody(w.Node());
-            this.groups.Get(new XsdName(w.Sd .tns, XsdNodes.DeclName(w.Node()))).AssignFrom(group);
+            XsdModelGroup group = this.components.ParseGroupBody(w.Node);
+            this.groups.Get(new XsdName(w.Sd.tns, XsdNodes.DeclName(w.Node)))!.AssignFrom(group);
         }
         this.checks.CheckGroupCycles();
-        Dictionary<XsdName, List<XsdName>> attrGroupCircle = XsdComponentChecks.CheckAttrGroupCycles(collected, this.version);
+        var attrGroupCircle = XsdComponentChecks.CheckAttrGroupCycles(collected, this.version);
         // Attribute groups in dependency order: a group flattens the uses of every
         // attributeGroup it references
         Dictionary<XsdName, Work> aGByName = new();
         foreach (var w in agw)
-            aGByName.Put(new XsdName(w.Sd .tns, XsdNodes.DeclName(w.Node())), w);
+            aGByName[new XsdName(w.Sd.tns, XsdNodes.DeclName(w.Node))] = w;
         List<Work> aGOrder = new();
         HashSet<XsdName> aGVisited = new();
         foreach (var w in agw)
-            VisitAttrGroup(new XsdName(w.Sd .tns, XsdNodes.DeclName(w.Node())), aGByName, groupRedefs, aGVisited, aGOrder);
+            VisitAttrGroup(new XsdName(w.Sd.tns, XsdNodes.DeclName(w.Node)), aGByName, groupRedefs, aGVisited, aGOrder);
         foreach (var w in aGOrder)
         {
             SetDoc(w.Sd);
-            XsdAttributeGroup ag = this.components.ParseAttrGroupBody(w.Node());
-            XsdName aGName = new XsdName(w.Sd .tns, XsdNodes.DeclName(w.Node()));
-            this.attrGroups.Get(aGName).AssignFrom(ag);
+            XsdAttributeGroup ag = this.components.ParseAttrGroupBody(w.Node);
+            XsdName aGName = new XsdName(w.Sd.tns, XsdNodes.DeclName(w.Node));
+            this.attrGroups.Get(aGName)!.AssignFrom(ag);
             ApplyRedefinitionsOf(groupRedefs, "attributeGroup", aGName);
         }
         // XSD 1.1: groups in a circle have the uses of all groups of the circle
@@ -1709,7 +1709,7 @@ break;
             if (!this.attrGroups.ContainsKey(sd.defaultAttrs))
                 throw Invalid("src-resolve", "defaultAttributes group " + sd.defaultAttrs + " does not resolve");
             string ns = sd.defaultAttrs.Space;
-            if (!ns.Equals(sd.tns) && !ns.IsEmpty && !sd.imports.Contains(ns))
+            if (!ns.Equals(sd.tns) && ns.Length != 0 && !sd.imports.Contains(ns))
                 throw Invalid("src-resolve", "defaultAttributes group " +
                     sd.defaultAttrs +
                     " is in a namespace this document does not import");
@@ -1722,8 +1722,8 @@ break;
         Dictionary<XsdName, int> cTIndex = new();
         for (int i = 0; i < complexW.Count; ++i)
         {
-            Work w = complexW.Get(i);
-            cTIndex.Put(new XsdName(w.Sd .tns, XsdNodes.DeclName(w.Node())), (i));
+            Work w = complexW[i];
+            cTIndex[new XsdName(w.Sd.tns, XsdNodes.DeclName(w.Node))] = (i);
         }
         List<Work> cTOrder = new();
         bool[] emitted = new bool[complexW.Count];
@@ -1732,16 +1732,16 @@ break;
         foreach (var w in cTOrder)
         {
             SetDoc(w.Sd);
-            string name = XsdNodes.DeclName(w.Node());
-            if (!(this.schema.types.Get(new XsdName(w.Sd .tns, name)) is XsdComplexType ct))
+            string name = XsdNodes.DeclName(w.Node);
+            if (!(this.schema.types.Get(new XsdName(w.Sd.tns, name)) is XsdComplexType ct))
                 throw Invalid("", "conflicting definitions for type " + name);
-            this.components.ParseComplexTypeInto(ct, w.Node());
-            ApplyRedefinitionsOf(typeRedefs, "complexType", new XsdName(w.Sd .tns, name));
+            this.components.ParseComplexTypeInto(ct, w.Node);
+            ApplyRedefinitionsOf(typeRedefs, "complexType", new XsdName(w.Sd.tns, name));
         }
         foreach (var w in elemW)
         {
             SetDoc(w.Sd);
-            ParseGlobalElement(w.Node());
+            ParseGlobalElement(w.Node);
         }
         // Those of no type
         ApplyRedefinitions(typeRedefs);
@@ -1771,7 +1771,7 @@ break;
                     continue;
                 if (alt.type != null && decl.type != null && !XsdDerivation.DerivesFrom(alt.type, decl.type))
                     throw Invalid("e-props-correct.7", "a type alternative of " + decl.name + " is not derived from its declared type");
-                string method = BlockedMethod(alt.type, decl.type, decl.blocked);
+                string? method = BlockedMethod(alt.type, decl.type, decl.blocked);
                 if (method != null)
                     throw Invalid("e-props-correct.7", "a type alternative of " + decl.name + " is derived by " + method + ", which is blocked");
             }
