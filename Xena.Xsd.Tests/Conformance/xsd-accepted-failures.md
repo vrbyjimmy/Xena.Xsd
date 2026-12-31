@@ -1,21 +1,17 @@
-# XSD (`xsdtests`): failing cases of the native validator
+# XSD (`xsdtests`): the accepted failing cases
 
-The native validator of `phoxtrot-xsd` (a port of go-xslt's `internal/xsd`) is selected with `-Dxsd.validator=native`;
-`XsdNativeIT` always runs it, for XSD 1.0 and 1.1 unless `-Dxsd.version` selects one. Its fail lists are written to
-`target/xsd-native-fails.txt` (1.0) and `target/xsd-native11-fails.txt` (1.1). This file is its accepted-failures
-list, separate from the Xerces-J one (`xsd.md`).
+`XsdConformanceTest` runs the W3C XML Schema test suite for XSD 1.0 and 1.1 and writes the failing cases of a run to
+`xsd-fails-1.0.txt` and `xsd-fails-1.1.txt` in the output folder of the tests. This file names the failing cases it accepts, each
+in backticks in a heading under the section of its version, with its status and reason. Any failing case of a version that its
+section does not name fails the test, so a regression is loud and a newly accepted failure needs a written reason. Remove an entry
+when its case passes.
 
 * XSD 1.0: 39,396 of 39,401 applicable cases pass, 5 fail, nothing is unsupported.
 * XSD 1.1: 41,596 of 41,600 applicable cases pass, 4 fail, nothing is unsupported.
 
-The fail lists equal go-xslt's, except for `s3_4_2_4si03s` (1.1, see below). The XSD 1.0 denominator does too; the XSD 1.1 one is larger by the 47 cases of the
-`full-xpath-in-CTA` test groups, which the harness runs because the native validator evaluates type alternatives
-with the full XPath engine (`XsdSuiteRules.getClaimedTokens`).
-
-Every failing case is named here in backticks under a heading with its status and reason. `XsdIT` fails on any
-failing case that is not named here (switch that off with `-Dxsd.checkAccepted=false`), so a regression is loud and a
-newly accepted failure needs a written reason. Remove an entry when its case passes. The entries are go-xslt's
-documented failures (`docs/accepted-failures/xsd.md` there), with the same reasons, and `s3_4_2_4si03s`.
+The list equals the one of phoxtrot (`docs/accepted-failures/xsd-native.md` there), whose entries are go-xslt's documented
+failures with the same reasons, plus `s3_4_2_4si03s`. The XSD 1.1 denominator includes the 47 cases of the `full-xpath-in-CTA`
+test groups, which apply because type alternatives are evaluated with the full XPath engine.
 
 ## XSD 1.0
 

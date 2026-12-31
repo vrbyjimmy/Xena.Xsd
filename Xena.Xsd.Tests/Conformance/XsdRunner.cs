@@ -239,8 +239,9 @@ internal sealed class XsdRunner(string suiteDir, string? only = null)
 
     /// <summary>Runs the suite for a version.</summary>
     /// <param name="version">The version.</param>
+    /// <param name="cancellationToken">Stops the run (its workers are background threads, left to end with the process).</param>
     /// <returns>The results, in the order of the sets in the suite.</returns>
-    public XsdRunResult Run(XsdVersion version)
+    public XsdRunResult Run(XsdVersion version, CancellationToken cancellationToken)
     {
         var refs = XsdCatalogReader.ReadSuite(Path.Combine(suiteDir, "suite.xml")).Where(h => only == null || h.Contains(only, StringComparison.Ordinal)).ToList();
         var claimed = XsdSuiteRules.GetClaimedTokens(version);
@@ -254,7 +255,7 @@ internal sealed class XsdRunner(string suiteDir, string? only = null)
                 () =>
                 {
                     int i;
-                    while ((i = Interlocked.Increment(ref next)) < refs.Count)
+                    while (!cancellationToken.IsCancellationRequested && (i = Interlocked.Increment(ref next)) < refs.Count)
                     {
                         try
                         {
@@ -274,7 +275,12 @@ internal sealed class XsdRunner(string suiteDir, string? only = null)
             thread.Start();
         }
         foreach (var thread in threads)
-            thread.Join();
+        {
+            // A hang in the validator must not outlast the timeout of the test
+            while (!thread.Join(500))
+                cancellationToken.ThrowIfCancellationRequested();
+        }
+        cancellationToken.ThrowIfCancellationRequested();
         return new XsdRunResult(version, [.. results]);
     }
 }

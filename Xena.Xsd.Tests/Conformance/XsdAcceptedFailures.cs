@@ -5,20 +5,29 @@ namespace Xena.Xsd.Tests.Conformance;
 
 /// <summary>
 /// The accepted failures of the suite, as <c>xsd-accepted-failures.md</c> documents them (phoxtrot QT3AcceptedFailures): every case named
-/// in backticks in a heading or in a line that is only a list of such names. A failing case that is not named there fails the test.
+/// in backticks in a heading or in a line that is only a list of such names, under the section <c>## XSD 1.0</c> or <c>## XSD 1.1</c> of
+/// its version. A failing case that is not named there fails the test.
 /// </summary>
 internal static partial class XsdAcceptedFailures
 {
     /// <summary>The names the Markdown documents.</summary>
     /// <param name="markdown">The text of the file.</param>
+    /// <param name="version">The version whose section counts.</param>
     /// <returns>The names.</returns>
-    public static HashSet<string> GetDocumentedNames(string markdown)
+    public static HashSet<string> GetDocumentedNames(string markdown, XsdVersion version)
     {
         var ret = new HashSet<string>(StringComparer.Ordinal);
+        var inSection = false;
         foreach (var line in markdown.Split('\n'))
         {
             var text = line.TrimEnd('\r').Trim();
-            if (text.StartsWith('#') || NameListLine().IsMatch(text))
+            if (text.StartsWith("## ", StringComparison.Ordinal))
+            {
+                inSection = text == "## XSD " + version.ID;
+                continue;
+            }
+
+            if (inSection && (text.StartsWith('#') || NameListLine().IsMatch(text)))
             {
                 foreach (Match match in Backticked().Matches(text))
                     ret.Add(match.Groups[1].Value);

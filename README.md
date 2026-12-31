@@ -1,4 +1,4 @@
-[![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://www.apache.org/licenses/LICENSE-2.0) [![NuGet](https://img.shields.io/nuget/v/Xena.Xsd)](https://www.nuget.org/packages/Xena.Xsd)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://www.apache.org/licenses/LICENSE-2.0) [![NuGet: Xena.Xsd](https://img.shields.io/nuget/v/Xena.Xsd?label=Xena.Xsd)](https://www.nuget.org/packages/Xena.Xsd)
 
 # Xena.Xsd
 

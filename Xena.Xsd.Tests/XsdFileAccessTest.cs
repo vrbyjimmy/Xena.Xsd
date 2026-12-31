@@ -51,6 +51,27 @@ public sealed class XsdFileAccessTest
     }
 
     [TestMethod]
+    public void TestConfinementThroughLinksOfLinks()
+    {
+        if (OperatingSystem.IsWindows())
+            return; // symbolic links need a privilege there
+
+        string allowed = this.tempFolder.NewFolder("safe");
+        string other = this.tempFolder.NewFolder("outside");
+        File.WriteAllText(other.Resolve("f.xsd"), "out");
+        File.WriteAllText(allowed.Resolve("in.xsd"), "in");
+        // safe/k -> outside (a link to a directory), safe/l.xsd -> k/f.xsd (a link through it), safe/m.xsd -> in.xsd
+        File.CreateSymbolicLink(allowed.Resolve("k"), other);
+        File.CreateSymbolicLink(allowed.Resolve("l.xsd"), "k/f.xsd");
+        File.CreateSymbolicLink(allowed.Resolve("m.xsd"), "in.xsd");
+        XsdFileAccess confined = XsdFileAccess.ConfinedTo(allowed);
+        Assert.IsFalse(confined.IsAllowed(allowed.Resolve("k/f.xsd")));
+        Assert.IsFalse(confined.IsAllowed(allowed.Resolve("l.xsd")));
+        Assert.IsNull(confined.ReadFile(allowed.Resolve("l.xsd")));
+        CollectionAssert.AreEqual(System.Text.Encoding.UTF8.GetBytes("in"), confined.ReadFile(allowed.Resolve("m.xsd")));
+    }
+
+    [TestMethod]
 
     public void TestConfinedCompile()
     {

@@ -60,16 +60,36 @@ public sealed class XsdFileAccess
                 return null;
             var root = Path.GetPathRoot(full) ?? "";
             var current = root;
-            foreach (var part in full[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+            // The components still to walk; a link's target is walked again, each of its components resolved too
+            var pending = new Stack<string>();
+            PushComponents(pending, full[root.Length..]);
+            var hops = 0;
+            while (pending.Count != 0)
             {
-                current = Path.Combine(current, part);
-                for (var hops = 0; hops < 40; hops++)
+                var part = pending.Pop();
+                if (part == ".")
+                    continue;
+                if (part == "..")
                 {
-                    FileSystemInfo info = Directory.Exists(current) ? new DirectoryInfo(current) : new FileInfo(current);
-                    if (info.LinkTarget == null)
-                        break;
-                    current = Path.GetFullPath(info.LinkTarget, Path.GetDirectoryName(current) ?? root);
+                    current = Path.GetDirectoryName(current) ?? root;
+                    continue;
                 }
+                var next = Path.Combine(current, part);
+                FileSystemInfo info = Directory.Exists(next) ? new DirectoryInfo(next) : new FileInfo(next);
+                if (info.LinkTarget == null)
+                {
+                    current = next;
+                    continue;
+                }
+                if (++hops > 40)
+                    return null;
+                var target = info.LinkTarget;
+                if (Path.IsPathRooted(target))
+                {
+                    current = Path.GetPathRoot(target) ?? root;
+                    target = target[current.Length..];
+                }
+                PushComponents(pending, target);
             }
             return current;
         }
@@ -77,6 +97,13 @@ public sealed class XsdFileAccess
         {
             return null;
         }
+    }
+
+    private static void PushComponents(Stack<string> pending, string path)
+    {
+        var parts = path.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        for (var i = parts.Length - 1; i >= 0; i--)
+            pending.Push(parts[i]);
     }
 
     /// <summary>Check whether the file access is unrestricted.</summary>

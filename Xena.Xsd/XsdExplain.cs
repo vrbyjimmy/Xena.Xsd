@@ -951,7 +951,7 @@ sealed class XsdExplain
             if (index >= cur.particles.Count)
             {
                 groups.RemoveAt(top);
-                indexes.Remove(top);
+                indexes.RemoveAt(top);
                 continue;
             }
             indexes.Set(top, (index + 1));

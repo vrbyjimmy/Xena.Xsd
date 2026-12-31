@@ -160,6 +160,22 @@ public sealed class XsdCollectExplainTest
     }
 
     [TestMethod]
+    public void TestTooManyNamesEveryElementOfANestedGroup()
+    {
+        // A nested group before two siblings: each of them is named (the index of the finished group was removed by value)
+        string schemaText = "<xs:schema " +
+            Xs +
+            "><xs:element name='g'><xs:complexType><xs:sequence><xs:choice>" +
+            "<xs:sequence><xs:element name='a'/><xs:element name='b'/></xs:sequence>" +
+            "<xs:element name='c'/><xs:element name='d'/>" +
+            "</xs:choice><xs:element name='z'/></xs:sequence></xs:complexType></xs:element></xs:schema>";
+        XsdSchema schema = CompileImpl(schemaText, XsdVersion.V10);
+        XsdError error = schema.ValidateText("<g><c/><d/><z/></g>").Errors[0];
+        Assert.AreEqual("too-many", error.Kind);
+        Assert.AreEqual("element d: the choice of a, b, c, d occurs more often than allowed (maximum 1) in g", error.Message);
+    }
+
+    [TestMethod]
 
     public void TestCardinalityMessages()
     {

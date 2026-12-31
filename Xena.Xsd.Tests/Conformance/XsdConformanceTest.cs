@@ -24,7 +24,7 @@ public sealed class XsdConformanceTest
     private async Task RunAsync(XsdVersion version)
     {
         var dir = await XsdTestSuite.GetDirectoryAsync();
-        var result = new XsdRunner(dir, Environment.GetEnvironmentVariable("XSDTESTS_ONLY")).Run(version);
+        var result = new XsdRunner(dir, Environment.GetEnvironmentVariable("XSDTESTS_ONLY")).Run(version, this.TestContext.CancellationToken);
         var lines = result.Sets.SelectMany(s => s.FailLines.Concat(s.UnsupportedLines)).ToList();
         await File.WriteAllLinesAsync(Path.Combine(AppContext.BaseDirectory, "xsd-fails-" + version.ID + ".txt"), lines, this.TestContext.CancellationToken);
         this.TestContext.WriteLine(result.Summary);
@@ -33,7 +33,7 @@ public sealed class XsdConformanceTest
 
         Assert.IsEmpty(result.LoadErrors, "test sets that could not be read: " + string.Join("; ", result.LoadErrors));
         Assert.AreEqual(0, result.Unsupported, "cases without a verdict: " + string.Join("; ", result.Sets.SelectMany(s => s.UnsupportedLines).Take(20)));
-        var missing = XsdAcceptedFailures.GetUndocumented(XsdAcceptedFailures.GetDocumentedNames(await File.ReadAllTextAsync(AcceptedFile, this.TestContext.CancellationToken)), result.FailNames);
+        var missing = XsdAcceptedFailures.GetUndocumented(XsdAcceptedFailures.GetDocumentedNames(await File.ReadAllTextAsync(AcceptedFile, this.TestContext.CancellationToken), version), result.FailNames);
         Assert.IsEmpty(missing, "undocumented failures: fix them, or add them with a reason to xsd-accepted-failures.md: " +
             string.Join("; ", result.Sets.SelectMany(s => s.FailLines).Where(l => missing.Any(m => l.Contains(" " + m + " <<", StringComparison.Ordinal))).Take(50)));
         if (Environment.GetEnvironmentVariable("XSDTESTS_ONLY") is not { Length: > 0 })
