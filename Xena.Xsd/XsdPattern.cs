@@ -10,23 +10,25 @@ namespace Xena.Xsd;
 /// A compiled XSD pattern facet (regular expression of XML Schema Part 2,
 /// Appendix F; go-xslt <code>compileXSDPattern</code> /
 /// <code>validateXSDRegex</code>). The grammar check is
-/// XsdRegexGrammar; the matcher is the XPath regular expression
-/// translator of phoxtrot-xpath, fed with the pattern after the XSD adjustments.
+/// XsdRegexGrammar; the matcher is <see cref="XsdRegexNfa"/>, an automaton of the pattern after the XSD adjustments
+/// whose atoms the XPath regular expression translator reads.
 /// </summary>
 sealed class XsdPattern
 {
+    /// <summary>The compiled patterns kept, by version and pattern: a pattern is compiled once for all the schemas that have it.</summary>
+    private const int CacheSize = 1_000;
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, XsdPattern> Cache = new(StringComparer.Ordinal);
+
     private readonly string source;
-    private readonly XPathRegex regex;
 
-    // An XSD pattern matches the whole value: the compiled expression anchored at both ends
-    private readonly System.Text.RegularExpressions.Regex whole;
+    // An XSD pattern matches the whole value
+    private readonly XsdRegexNfa nfa;
 
-    private XsdPattern(string source, XPathRegex regex)
+    private XsdPattern(string source, XsdRegexNfa nfa)
     {
         this.source = source;
-        this.regex = regex;
-        var net = regex.Pattern;
-        this.whole = new System.Text.RegularExpressions.Regex(@"\A(?:" + net + @")\z", net.Options, XPathRegex.MatchTimeout);
+        this.nfa = nfa;
     }
 
     /// <summary>
@@ -131,7 +133,7 @@ sealed class XsdPattern
     }
 
     /// <summary>
-    /// Compile a pattern that passed EXsdVersion)
+    /// Compile a pattern that passed ValidateSyntax for the version
     /// (go-xslt <code>compileXSDPattern</code>). A pattern the engine cannot
     /// execute throws XsdUnsupportedException, never an invalid verdict.
     /// </summary>
@@ -139,10 +141,23 @@ sealed class XsdPattern
     {
         RuntimeHelpers.EnsureSufficientExecutionStack();
         bool xsd11 = version == XsdVersion.V11;
+        string key = (xsd11 ? "1" : "0") + pattern;
+        if (Cache.TryGetValue(key, out var cached))
+            return cached;
+        var ret = CompileImpl(pattern, xsd11);
+        // A failed compilation throws and is not kept
+        if (Cache.Count >= CacheSize)
+            Cache.Clear();
+        Cache[key] = ret;
+        return ret;
+    }
+
+    private static XsdPattern CompileImpl(string pattern, bool xsd11)
+    {
         string adjusted = EscapeAnchors(xsd11 ? RewriteUnknownBlocks(pattern) : pattern);
         try
         {
-            return new XsdPattern(pattern, XPathRegex.Compile(adjusted, "", xsd11));
+            return new XsdPattern(pattern, XsdRegexNfa.Compile(adjusted, xsd11));
         }
         catch (XPathException ex)
         {
@@ -150,15 +165,5 @@ sealed class XsdPattern
         }
     }
 
-    internal bool Matches(string value)
-    {
-        try
-        {
-            return XPathRegex.WithStackFallback(() => this.whole.IsMatch(value));
-        }
-        catch (Exception ex) when (ex is XPathException or System.Text.RegularExpressions.RegexMatchTimeoutException)
-        {
-            throw new XsdUnsupportedException("The pattern " + XsdLexHelper.Quote(this.source) + " is too complex for the value", ex);
-        }
-    }
+    internal bool Matches(string value) => this.nfa.Matches(value);
 }

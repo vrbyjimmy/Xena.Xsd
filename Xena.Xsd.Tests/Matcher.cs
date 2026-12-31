@@ -1,4 +1,5 @@
 // Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE): a .NET port of phoxtrot, Copyright 2026 Philip Helger.
+using System.Collections;
 using System.Text;
 
 namespace Xena.Xsd.Tests;
@@ -25,8 +26,12 @@ public sealed class Matcher
     /// <returns>Whether it does.</returns>
     public bool Matches()
     {
+        // The set of the end positions of all paths, not backtracking: polynomial in the input and the pattern, also for nested
+        // repetitions that may match nothing, and every path is tried, so hitEnd is as after Java's search that failed
         this.hitEnd = false;
-        return this.Match(this.root, 0, p => p == this.input.Length);
+        var start = new BitArray(this.input.Length + 1);
+        start[0] = true;
+        return this.Ends(this.root, start)[this.input.Length];
     }
 
     /// <summary>Gets whether the last match attempt read past the end of the input.</summary>
@@ -95,6 +100,62 @@ public sealed class Matcher
             default:
                 throw new InvalidOperationException();
         }
+    }
+
+    private BitArray Ends(Pattern.Node node, BitArray starts)
+    {
+        switch (node)
+        {
+            case Pattern.Seq seq:
+                var current = starts;
+                foreach (var item in seq.Items)
+                    current = this.Ends(item, current);
+                return current;
+            case Pattern.Alt alt:
+                var union = new BitArray(starts.Length);
+                foreach (var branch in alt.Branches)
+                    union.Or(this.Ends(branch, starts));
+                return union;
+            case Pattern.Repeat rep:
+                var reached = starts;
+                for (var i = 0; i < rep.Min; i++)
+                    reached = this.Ends(rep.Item, reached);
+                var all = new BitArray(reached);
+                var frontier = reached;
+                for (var count = rep.Min; count < rep.Max && HasAny(frontier); count++)
+                {
+                    var next = new BitArray(this.Ends(rep.Item, frontier));
+                    // Only positions not reached yet go on: more iterations from them add nothing new
+                    next.And(new BitArray(all).Not());
+                    all.Or(next);
+                    frontier = next;
+                }
+
+                return all;
+            case Pattern.CharTest test:
+                var ret = new BitArray(starts.Length);
+                for (var pos = 0; pos < starts.Length; pos++)
+                {
+                    if (!starts[pos])
+                        continue;
+                    if (pos >= this.input.Length)
+                        this.hitEnd = true;
+                    else if (test.Test(this.input[pos]))
+                        ret[pos + 1] = true;
+                }
+
+                return ret;
+            default:
+                throw new InvalidOperationException();
+        }
+    }
+
+    private static bool HasAny(BitArray bits)
+    {
+        for (var i = 0; i < bits.Length; i++)
+            if (bits[i])
+                return true;
+        return false;
     }
 
     private bool MatchSeq(List<Pattern.Node> items, int index, int pos, Func<int, bool> next) =>

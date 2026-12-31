@@ -100,6 +100,37 @@ public sealed class XsdPatternTest
         Assert.AreEqual("a(b)", XsdPattern.Compile("a(b)", XsdVersion.V10).Source);
     }
 
+    /// <summary>
+    /// Nested quantifiers that make a backtracking engine take exponential time, and a counted quantifier that makes the automaton of
+    /// .NET without backtracking large, are matched in time linear in the value.
+    /// </summary>
+    [TestMethod]
+    [Timeout(10_000, CooperativeCancellation = true)]
+    public void TestNestedQuantifiersAreLinear()
+    {
+        string value = new string('a', 5_000);
+        Assert.IsFalse(MatchesImpl("(a*)*b", value));
+        Assert.IsTrue(MatchesImpl("(a*)*", value));
+        Assert.IsFalse(MatchesImpl("((a|aa)+){2,}c", value));
+        Assert.IsTrue(MatchesImpl("(a{2,7}|a{3}){10,}", value));
+        Assert.IsTrue(MatchesImpl("(\\w{1,3}){2,4}", "abcdefg"));
+        Assert.IsFalse(MatchesImpl("(\\w{1,3}){2,4}", "abcdefghijklm"));
+    }
+
+    /// <summary>
+    /// A pattern whose automaton without backtracking .NET builds alone but not anchored for the whole value (larger than its
+    /// limit) still compiles and matches: the anchored expression backtracks then.
+    /// </summary>
+    [TestMethod]
+    public void TestAnchoredPatternOverTheAutomatonLimit()
+    {
+        const string Pattern = "(aaa|aa|aaa)(a((aaa|a\\w+)+){0,}a|){2,}";
+        Assert.IsTrue(MatchesImpl(Pattern, "aaaaa"));
+        Assert.IsTrue(MatchesImpl(Pattern, "aa"));
+        Assert.IsFalse(MatchesImpl(Pattern, "a"));
+        Assert.IsFalse(MatchesImpl(Pattern, "aab"));
+    }
+
     [TestMethod]
 
     public void TestLongValue()
