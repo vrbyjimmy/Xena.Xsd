@@ -76,6 +76,48 @@ public sealed class XsdBridgeTest
         return ret;
     }
 
+    private const string UnionsXsd = """
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:my="urn:my" targetNamespace="urn:my">
+        <xs:element name="n" type="xs:int"/>
+        <xs:simpleType name="U"><xs:union memberTypes="xs:int xs:date"/></xs:simpleType>
+        <xs:simpleType name="UR"><xs:restriction base="my:U"><xs:pattern value="\d"/></xs:restriction></xs:simpleType>
+        <xs:simpleType name="UR2"><xs:restriction base="my:UR"/></xs:simpleType>
+        <xs:simpleType name="I"><xs:restriction base="xs:int"><xs:maxInclusive value="9"/></xs:restriction></xs:simpleType>
+        </xs:schema>
+        """;
+
+    /// <summary>
+    /// A union type with facets of its own or of the union it restricts is no pure union type (XPath 3.1 section 2.5.6.1, phoxtrot
+    /// 03b5ae8d): <see cref="IXdmTypeDefinition.HasUnionFacets"/>.
+    /// </summary>
+    [TestMethod]
+    public void TestUnionFacets()
+    {
+        IXdmSchemaSet set = CompileImpl(UnionsXsd);
+        Assert.IsFalse(TypeImpl(set, "urn:my", "U").HasUnionFacets);
+        Assert.IsTrue(TypeImpl(set, "urn:my", "UR").HasUnionFacets);
+        Assert.IsTrue(TypeImpl(set, "urn:my", "UR2").HasUnionFacets);
+        // facets of an atomic type make no union
+        Assert.IsFalse(TypeImpl(set, "urn:my", "I").HasUnionFacets);
+    }
+
+    /// <summary>A member type derives from a pure union type only, for element(*, T) (phoxtrot SchemaAwareTest.testUnionWithFacetsIsNoPureUnion).</summary>
+    [TestMethod]
+    public void TestUnionWithFacetsIsNoPureUnion()
+    {
+        IXdmSchemaSet set = CompileImpl(UnionsXsd);
+        IXdmNode document = Xena.XPath.Xdm.XdmParser.Parse("<my:n xmlns:my='urn:my'>5</my:n>");
+        set.ValidateDocument(document);
+        var context = new StaticContext().SetSchemaSet(set).DeclareNamespace("my", "urn:my");
+        string[] expected = ["U true", "UR false", "UR2 false"];
+        foreach (var line in expected)
+        {
+            var parts = line.Split(' ');
+            var xpath = Xena.XPath.XPathCompiler.Compile("/* instance of element(*, my:" + parts[0] + ")", context);
+            Assert.AreEqual(bool.Parse(parts[1]), xpath.EvaluateEffectiveBooleanValue(xpath.CreateDynamicContext().WithFocus(document, 1, 1)), parts[0]);
+        }
+    }
+
     [TestMethod]
 
     public void TestLookup()
