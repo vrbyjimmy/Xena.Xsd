@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (C) 2026 Philip Helger (www.helger.com)
+    philip[at]helger[dot]com
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+            http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+-->
+<!-- Origin: go-xslt (Tim Riep, Apache License 2.0), test/conformance/localtests/xsd/suite.xml of v0.5.2 (the test sets copied here). -->
+<!-- go-xslt's own XSD cases, in the catalog format of the W3C suite (xsdtests)
+     and run by the same code; see test/conformance/README.md. -->
+<testSuite xmlns="http://www.w3.org/XML/2004/xml-schema-test-suite/" xmlns:xlink="http://www.w3.org/1999/xlink" name="go-xslt local" releaseDate="2026-12-26" schemaVersion="1.0 1.1">
+  <testSetRef xlink:type="simple" xlink:href="identity/key-nillable.testSet"/>
+  <testSetRef xlink:type="simple" xlink:href="identity/key-alternative.testSet"/>
+  <testSetRef xlink:type="simple" xlink:href="identity/key-values.testSet"/>
+  <testSetRef xlink:type="simple" xlink:href="identity/key-defaults.testSet"/>
+  <testSetRef xlink:type="simple" xlink:href="identity/key-tables.testSet"/>
+  <testSetRef xlink:type="simple" xlink:href="content/validation-path.testSet"/>
+  <testSetRef xlink:type="simple" xlink:href="datatypes/instance-type.testSet"/>
+  <testSetRef xlink:type="simple" xlink:href="content/restriction.testSet"/>
+  <testSetRef xlink:type="simple" xlink:href="datatypes/facet-values.testSet"/>
+  <testSetRef xlink:type="simple" xlink:href="composition/composition.testSet"/>
+  <testSetRef xlink:type="simple" xlink:href="documents/documents.testSet"/>
+</testSuite>

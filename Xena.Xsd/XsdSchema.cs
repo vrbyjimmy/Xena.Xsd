@@ -603,7 +603,7 @@ public sealed class XsdSchema
     public override string ToString()
     {
         return "XsdSchema[" +
-            (this.version == XsdVersion.V11 ? "1.1" : "1.0") +
+            this.version.ID +
             ", " +
             this.elements.Count +
             " elements, " +

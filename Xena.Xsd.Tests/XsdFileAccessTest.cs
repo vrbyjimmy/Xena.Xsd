@@ -1,0 +1,72 @@
+// Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE): a .NET port of phoxtrot, Copyright 2026 Philip Helger.
+using Xena.XPath.Context;
+
+namespace Xena.Xsd.Tests;
+
+/// <summary>
+/// Local file access only, optionally confined to directories (go-xslt's
+/// <code>fsaccess.Guard</code> idea).
+/// </summary>
+[TestClass]
+public sealed class XsdFileAccessTest
+{
+    public readonly TemporaryFolder tempFolder = new TemporaryFolder();
+
+    [TestMethod]
+
+    public void TestResolveLocation()
+    {
+        string @base = System.IO.Path.Combine("/base/dir");
+        Assert.AreEqual(System.IO.Path.Combine("/base/dir/a.xsd"), XsdFileAccess.ResolveLocation(@base, "a.xsd"));
+        Assert.AreEqual(System.IO.Path.Combine("/base/b.xsd"), XsdFileAccess.ResolveLocation(@base, "../b.xsd"));
+        Assert.AreEqual(System.IO.Path.Combine("/abs/c.xsd"), XsdFileAccess.ResolveLocation(@base, "/abs/c.xsd"));
+        Assert.AreEqual(System.IO.Path.Combine("/abs/d.xsd"), XsdFileAccess.ResolveLocation(@base, "file:///abs/d.xsd"));
+        // Never the network
+        Assert.IsNull(XsdFileAccess.ResolveLocation(@base, "http://www.w3.org/2001/XMLSchema.xsd"));
+        Assert.IsNull(XsdFileAccess.ResolveLocation(@base, "https://example.org/x.xsd"));
+        Assert.IsNull(XsdFileAccess.ResolveLocation(@base, "urn:x:y"));
+        // Without a base only absolute locations resolve
+        Assert.IsNull(XsdFileAccess.ResolveLocation(null, "a.xsd"));
+    }
+
+    [TestMethod]
+
+    public void TestConfinement()
+    {
+        string allowed = this.tempFolder.NewFolder("allowed");
+        string other = this.tempFolder.NewFolder("other");
+        string inside = allowed.Resolve("in.xsd");
+        string outside = other.Resolve("out.xsd");
+        File.WriteAllText(inside, "in");
+        File.WriteAllText(outside, "out");
+        XsdFileAccess confined = XsdFileAccess.ConfinedTo(allowed);
+        Assert.IsFalse(confined.IsUnrestricted);
+        CollectionAssert.AreEqual(System.Text.Encoding.UTF8.GetBytes("in"), confined.ReadFile(inside));
+        Assert.IsNull(confined.ReadFile(outside));
+        // Escaping through ".." is resolved before the check
+        Assert.IsNull(confined.ReadFile(allowed.Resolve("../other/out.xsd")));
+        Assert.IsTrue(XsdFileAccess.LocalFiles.IsUnrestricted);
+        CollectionAssert.AreEqual(System.Text.Encoding.UTF8.GetBytes("out"), XsdFileAccess.LocalFiles.ReadFile(outside));
+        Assert.IsNull(XsdFileAccess.LocalFiles.ReadFile(other.Resolve("missing.xsd")));
+    }
+
+    [TestMethod]
+
+    public void TestConfinedCompile()
+    {
+        string allowed = this.tempFolder.NewFolder("schema");
+        string other = this.tempFolder.NewFolder("elsewhere");
+        File.WriteAllText(other.Resolve("inc.xsd"), "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:element name=\"inc\" type=\"xs:string\"/></xs:schema>");
+        string main = "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:include schemaLocation=\"../elsewhere/inc.xsd\"/>" +
+            "<xs:element name=\"main\" type=\"xs:string\"/></xs:schema>";
+        // Unrestricted: the include contributes its element
+        XsdSchema open = XsdSchema.Compile([XsdSchemaSource.OfText(main, allowed)], XsdVersion.V10, null);
+        Assert.AreEqual(2, open.View.AllGlobalElements.Count);
+        // Confined: the include outside the directory is unavailable, like a
+        // missing file
+        XsdSchema confined = XsdSchema.Compile([XsdSchemaSource.OfText(main, allowed)], XsdVersion.V10, new XsdCompileOptions().SetFileAccess(XsdFileAccess.ConfinedTo(allowed)));
+        Assert.AreEqual(1, confined.View.AllGlobalElements.Count);
+        var access = confined.FileAccess;
+        Assert.AreSame(access, confined.FileAccess);
+    }
+}

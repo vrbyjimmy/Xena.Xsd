@@ -18,13 +18,15 @@ internal sealed class AtomicInteger
 {
     private int value;
 
-    public AtomicInteger(int value) => this.value = value;
+    public AtomicInteger(int value = 0) => this.value = value;
 
     public int Get() => Volatile.Read(ref this.value);
 
     public void Set(int newValue) => Volatile.Write(ref this.value, newValue);
 
     public int IncrementAndGet() => Interlocked.Increment(ref this.value);
+
+    public int GetAndIncrement() => Interlocked.Increment(ref this.value) - 1;
 }
 
 /// <summary>True, false or not known.</summary>
@@ -52,5 +54,15 @@ internal static class ETriStateExtensions
         public bool IsKnown => value != ETriState.Undefined;
 
         public bool IsUnknown => value == ETriState.Undefined;
+    }
+}
+
+/// <summary>The version numbers of XsdVersion.</summary>
+internal static class XsdVersionExtensions
+{
+    extension(XsdVersion version)
+    {
+        /// <summary>Gets the version number, "1.0" or "1.1".</summary>
+        public string ID => version == XsdVersion.V11 ? "1.1" : "1.0";
     }
 }
