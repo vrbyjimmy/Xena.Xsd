@@ -161,6 +161,7 @@ sealed class XsdCompiler
     /// </summary>
     private void ParseGlobalElement(IXdmNode node)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         string nameText = XsdNodes.DeclName(node);
         if (nameText.Length == 0)
             throw new XsdUnsupportedException("global element without a name");
@@ -212,6 +213,7 @@ sealed class XsdCompiler
     /// </summary>
     private void ParseGlobalAttribute(IXdmNode node)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         string nameText = XsdNodes.DeclName(node);
         if (nameText.Length == 0)
             throw new XsdUnsupportedException("global attribute without a name");
@@ -417,6 +419,7 @@ sealed class XsdCompiler
     /// </summary>
     private void ApplyRedefinitions(List<Work> redefs)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         CheckRedefineSyntax(redefs);
         List<Work> applied = new(redefs);
         applied.Reverse();
@@ -536,6 +539,7 @@ sealed class XsdCompiler
     /// </summary>
     private void ApplyRedefinitionsOf(List<Work> redefs, string kind, XsdName name)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         List<Work> of = new();
         foreach (var w in redefs)
             if (XsdNodes.IsXS(w.Node, kind) && new XsdName(w.Sd.tns, XsdNodes.DeclName(w.Node)).Equals(name))
@@ -791,7 +795,8 @@ sealed class XsdCompiler
     /// </summary>
     private void VisitSimpleType(XsdName name, Dictionary<XsdName, Work> byName, List<Work> redefs, Dictionary<XsdName, int> visited, List<XsdName> stack, List<bool> edgeHard, List<Work> order, bool[] hardCycle)
     {
-        int? state = visited.GetValueOrDefault(name);
+        RuntimeHelpers.EnsureSufficientExecutionStack();
+        int? state = visited.Get(name);
         if (state != null && state.Value == 1)
         {
             // Back edge to a type on the current path: a circular derivation. In
@@ -858,6 +863,7 @@ sealed class XsdCompiler
     /// </summary>
     private void VisitAttrGroup(XsdName name, Dictionary<XsdName, Work> byName, List<Work> redefs, HashSet<XsdName> visited, List<Work> order)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (!visited.Add(name))
             return;
         EnterNesting();
@@ -923,6 +929,7 @@ sealed class XsdCompiler
     /// </summary>
     private void EmitComplexType(int indexCount, List<Work> complexW, List<Work> redefs, Dictionary<XsdName, int> index, bool[] emitted, List<Work> order)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (emitted[indexCount])
             return;
         emitted[indexCount] = true;
@@ -946,7 +953,7 @@ sealed class XsdCompiler
                 }
             foreach (var b in bases)
             {
-                int? j = index.GetValueOrDefault(b);
+                int? j = index.Get(b);
                 if (j != null && j.Value != indexCount)
                     EmitComplexType(j.Value, complexW, redefs, index, emitted, order);
             }
@@ -1296,6 +1303,7 @@ sealed class XsdCompiler
     /// </summary>
     internal void FillElementCommon(XsdElementDecl decl, IXdmNode node)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         decl.docs = DocsOf(node);
         decl.msgs = XsdMessages.MessagesOf(node);
         decl.nillable = XsdNodes.AttrIs(node, "nillable", "true");
@@ -1362,6 +1370,7 @@ sealed class XsdCompiler
     /// </summary>
     internal XsdSimpleType AttributeType(IXdmNode node)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         string? typeRef = XsdNodes.Attr(node, "type");
         if (typeRef != null)
         {
@@ -1460,6 +1469,7 @@ break;
     /// <summary>Compile a schema set (go-xslt <code>compile</code>).</summary>
     internal XsdSchema Compile(List<XsdSchemaSource> sources)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (sources.Count == 0)
         {
             // No schema documents: only the built-in components, and whatever the

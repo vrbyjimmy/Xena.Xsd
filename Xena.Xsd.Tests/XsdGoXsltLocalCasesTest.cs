@@ -111,7 +111,7 @@ public sealed class XsdGoXsltLocalCasesTest
                         {
                             XsdValidationResult result = schema.Validate(instance);
                             if (result.Valid != ExpectedValid(instanceTest))
-                                wrong.Add(name + "/" + version.ID + ": valid=" + result.Valid + " " + result.Errors);
+                                wrong.Add(name + "/" + version.ID + ": valid=" + result.Valid + " " + JavaExtensions.JavaString(result.Errors));
                         }
                         catch (XsdUnsupportedException ex)
                         {
@@ -121,6 +121,6 @@ public sealed class XsdGoXsltLocalCasesTest
                 }
         }
         Assert.IsTrue(run > 0, "no case ran");
-        Assert.IsTrue(wrong.Count == 0, wrong.ToString());
+        Assert.IsTrue(wrong.Count == 0, JavaExtensions.JavaString(wrong));
     }
 }

@@ -45,6 +45,7 @@ sealed class XsdDerivation
     /// </summary>
     private static bool SimpleDerivesFromModeImpl(XsdSimpleType type, XsdSimpleType @base, bool unionSubst, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (depth > MaxUnionDepth)
             return false;
         XsdSimpleType? s = type;
@@ -85,6 +86,7 @@ sealed class XsdDerivation
     /// </summary>
     internal static bool AtomDerivesFrom(AtomicType? type, AtomicType? @base)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (@base == AtomicType.AnyAtomicType)
             return true;
         if (type == null || @base == null)
@@ -143,6 +145,7 @@ sealed class XsdDerivation
     /// <summary>go-xslt <code>simpleDerivesFromMode</code>.</summary>
     internal static bool SimpleDerivesFromMode(XsdSimpleType type, XsdSimpleType @base, bool unionSubst)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         return SimpleDerivesFromModeImpl(type, @base, unionSubst, 0);
     }
 
@@ -158,6 +161,7 @@ sealed class XsdDerivation
     /// <summary>go-xslt <code>derivesFromMode</code>.</summary>
     internal static bool DerivesFromMode(IXsdType? type, IXsdType? @base, bool unionSubst)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (@base == null)
             return true;
         if (@base is XsdComplexType cBase && cBase.IsAnyType)
@@ -210,6 +214,7 @@ sealed class XsdDerivation
     /// </summary>
     internal static bool DerivesFrom(IXsdType? type, IXsdType? @base)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         return DerivesFromMode(type, @base, true);
     }
 

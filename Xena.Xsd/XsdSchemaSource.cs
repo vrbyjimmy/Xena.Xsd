@@ -54,6 +54,7 @@ public sealed class XsdSchemaSource
     /// <summary>Parse the document, with the line and column of each node recorded.</summary>
     internal IXdmNode Parse()
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         var uri = this.path != null ? new Uri(this.path).AbsoluteUri : null;
         if (this.text != null)
             return XdmParser.Parse(this.text, true, uri);

@@ -510,6 +510,7 @@ sealed class XsdBridge : IXdmSchemaSet
     /// <summary>go-xslt <code>ValidateNode</code>: validate an element in place.</summary>
     private bool ValidateInPlace(IXdmNode element, IXsdType? type, bool document)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         // Schema location hints are never followed: the component set of an XSLT
         // host is fixed by xsl:import-schema. Their position still matters (XSD
         // 1.0 section 4.3.2).
@@ -592,6 +593,7 @@ sealed class XsdBridge : IXdmSchemaSet
     /// </summary>
     public void ValidateDocument(IXdmNode document)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (!document.IsDocument)
             throw new ArgumentException("Not a document node");
         IXdmNode? root = XsdNodes.RootElement(document);

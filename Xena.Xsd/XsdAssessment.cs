@@ -7,4 +7,21 @@ namespace Xena.Xsd;
 /// that was assessed.
 /// </summary>
 public sealed record XsdAssessment(XsdValidationResult Result, List<XsdNodeType> NodeTypes)
-{}
+{
+    /// <summary>Equal by the values of the components, lists by their items.</summary>
+    /// <param name="other">The other value.</param>
+    /// <returns>Whether they are equal.</returns>
+    public bool Equals(XsdAssessment? other) =>
+        other is not null &&
+            ContentEquality.Equal(this.Result, other.Result) &&
+            ContentEquality.Equal(this.NodeTypes, other.NodeTypes);
+
+    /// <inheritdoc/>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(ContentEquality.Hash(this.Result));
+        hash.Add(ContentEquality.Hash(this.NodeTypes));
+        return hash.ToHashCode();
+    }
+}

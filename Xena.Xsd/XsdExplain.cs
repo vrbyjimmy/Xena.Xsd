@@ -205,6 +205,7 @@ sealed class XsdExplain
 
         internal int[] Particle(XsdParticle particleIn)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             XsdParticle particle = particleIn;
             if (this.loose &&
                 (particle.min > NfaMaxUnroll ||
@@ -320,6 +321,7 @@ sealed class XsdExplain
 
         internal int[] Term(XsdParticle particle)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             int @in = State();
             int @out = State();
             int[] ret = new int[] { @in, @out };
@@ -383,6 +385,7 @@ sealed class XsdExplain
     /// </summary>
     private static Nfa? BuildNfa(XsdParticle particle)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         return BuildNfa(particle, false);
     }
 
@@ -750,7 +753,7 @@ sealed class XsdExplain
                     foreach (var alt in ins.Steps[0])
                         if (alt.decl != null)
                         {
-                            int? count = moved.GetValueOrDefault(alt.decl);
+                            int? count = moved.Get(alt.decl);
                             moved[alt.decl] = (count == null ? 1 : count.Value + 1);
                         }
                     for (int s = 1; s < ins.Steps.Count; s++)

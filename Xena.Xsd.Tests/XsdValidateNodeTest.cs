@@ -67,7 +67,7 @@ public sealed class XsdValidateNodeTest
     {
         List<string> ret = new();
         foreach (var nodeType in assessment.NodeTypes)
-            ret.Add(nodeType.ElementPath +
+            ret.Add(JavaExtensions.JavaString(nodeType.ElementPath) +
                 (nodeType.IsAttribute ? "@" + nodeType.Attribute : "") +
                 " " +
                 nodeType.Type.Name +

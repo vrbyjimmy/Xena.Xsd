@@ -299,6 +299,7 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
     /// </summary>
     private bool DerivesFrom(IXsdType @base)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (@base is XsdSimpleType sBase && this.type is XsdComplexType ct)
         {
             if (ct.kind != XsdContentKind.Simple || ct.simpleType == null)
@@ -319,6 +320,7 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
     /// </summary>
     public bool IsDerivedFrom(IXdmTypeDefinition @base)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (!(@base is XsdTypeDefinition other))
             return false;
         if (other.type == this.type)
@@ -340,6 +342,7 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
     /// </summary>
     public bool IsDerivedFrom(XdmQName @base)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         XsdName name = XsdName.Of(@base);
         if (!this.name.IsZero && this.name.Equals(name))
             return true;
@@ -354,6 +357,7 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
     /// </summary>
     private static bool IsNamespaceSensitiveImpl(XsdSimpleType? type, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (type == null || depth > MaxDepth || type == XsdSimpleType.Absent)
             return false;
         switch (type.variety)
@@ -459,6 +463,7 @@ sealed class XsdTypeDefinition : IXdmTypeDefinition
     /// </summary>
     private void CollectTokensRecursive(XsdSimpleType type, string raw, IXdmNode? at, List<XdmTypedToken> tokens, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (depth > MaxDepth)
             throw new XsdUnsupportedException("simple types nested deeper than " + MaxDepth + " levels");
         switch (type.variety)

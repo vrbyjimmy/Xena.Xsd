@@ -354,6 +354,7 @@ sealed class XsdInstanceValidator
     /// <summary>go-xslt <code>elementCapacityFor</code> below one particle.</summary>
     private static long CapacityRecursive(XsdParticle particle, XsdName name, long mult, HashSet<XsdModelGroup> seen, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (particle.max == 0)
             return 0;
         if (particle.term is XsdElementDecl decl)
@@ -508,6 +509,7 @@ sealed class XsdInstanceValidator
     /// </summary>
     private static void AssessWildcardChild(XsdValidationRun run, IXsdType? contextType, IXdmNode kid, XsdName name, Dictionary<XsdName, KeyTable> scopes, ChildModel model)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         IXsdType? governing = null;
         string? xsiType = XsdNodes.AttrNS(kid, XsdConstants.NsXsi, "type");
         XsdElementDecl? global = run.Schema.elements.Get(name);
@@ -542,6 +544,7 @@ sealed class XsdInstanceValidator
     /// </summary>
     private static void LaxAssessAttributes(XsdValidationRun run, IXdmNode element)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         int attrs = element.AttributeCount;
         for (int i = 0; i < attrs; i++)
         {
@@ -568,6 +571,7 @@ sealed class XsdInstanceValidator
     /// </summary>
     private static bool LaxAssessOwn(XsdValidationRun run, IXdmNode element)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         string? xsiType = XsdNodes.AttrNS(element, XsdConstants.NsXsi, "type");
         if (xsiType != null)
         {
@@ -601,6 +605,7 @@ sealed class XsdInstanceValidator
     /// </summary>
     private static void ValidateAgainstGlobal(XsdValidationRun run, XsdElementDecl global, IXdmNode element, Dictionary<XsdName, KeyTable> scopes)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (global.@abstract)
             throw Stamp(XsdCompiler.Invalid("cvc-elt.2", "abstract element " + global.name + " cannot appear directly"), element);
         ValidateElementAgainst(run, global, element, scopes, null);
@@ -629,6 +634,7 @@ sealed class XsdInstanceValidator
     /// </summary>
     private static void LaxAssessSubtree(XsdValidationRun run, IXdmNode root, Dictionary<XsdName, KeyTable> scopes)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (!LaxAssessOwn(run, root))
             return;
         List<LaxFrame> stack = new();
@@ -686,6 +692,7 @@ sealed class XsdInstanceValidator
     /// </summary>
     private static void ValidateChildren(XsdValidationRun run, XsdComplexType type, IXdmNode element, List<IXdmNode> kids, Dictionary<XsdName, KeyTable> scopes)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         XsdSchema schema = run.Schema;
         ChildModel model = run.ChildModelOf(type);
         XsdParticle? particle = model.particle;
@@ -760,7 +767,7 @@ sealed class XsdInstanceValidator
                 if (checkEDC && (MatchesAnyWildcard(model.laxWc, name) || MatchesAnyWildcard(model.strictWc, name)))
                 {
                     long cap = ElementCapacityFor(particle, name);
-                    int? used = elemUsed == null ? null : elemUsed.GetValueOrDefault(name);
+                    int? used = elemUsed == null ? null : elemUsed.Get(name);
                     long usedCount = used == null ? 0 : used.Value;
                     if (cap >= 0 && usedCount >= cap && WildcardParseExists(run, particle, oc, pinned, i))
                     {
@@ -778,7 +785,7 @@ sealed class XsdInstanceValidator
                 {
                     if (elemUsed == null)
                         elemUsed = new();
-                    int? used = elemUsed.GetValueOrDefault(name);
+                    int? used = elemUsed.Get(name);
                     elemUsed[name] = (used == null ? 1 : used.Value + 1);
                 }
                 int snap = run.Collected();
@@ -906,6 +913,7 @@ sealed class XsdInstanceValidator
     /// </summary>
     private static bool AssessDeclaredChildren(XsdValidationRun run, XsdComplexType type, List<IXdmNode> kids, Dictionary<XsdName, KeyTable> scopes)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         ChildModel model = run.ChildModelOf(type);
         // The children up to the defect are attributed to their particles
         XsdElementDecl[]? attributed = null;
@@ -952,6 +960,7 @@ sealed class XsdInstanceValidator
     /// </summary>
     private static bool ValidateChildrenOrMismatch(XsdValidationRun run, XsdComplexType type, IXdmNode element, List<IXdmNode> kids, Dictionary<XsdName, KeyTable> scopes)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         try
         {
             ValidateChildren(run, type, element, kids, scopes);
@@ -982,6 +991,7 @@ sealed class XsdInstanceValidator
     /// </summary>
     private static void ValidateComplexContent(XsdValidationRun run, XsdComplexType type, IXdmNode element, Dictionary<XsdName, KeyTable> scopes, XsdElementDecl? decl)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (type.@abstract)
             throw XsdCompiler.Invalid("cvc-type.2", "type is abstract and cannot be used directly");
         try
@@ -1059,6 +1069,7 @@ sealed class XsdInstanceValidator
     /// </summary>
     private static void ValidateComplex(XsdValidationRun run, XsdComplexType type, IXdmNode element, Dictionary<XsdName, KeyTable> scopes, XsdElementDecl? decl)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         // Fast path: no types are recorded without assertions in the schema
         if (!run.IsAssertTypesRecorded)
         {
@@ -1103,6 +1114,7 @@ sealed class XsdInstanceValidator
     /// </summary>
     private static void ValidateAgainstType(XsdValidationRun run, IXsdType? type, IXdmNode element, Dictionary<XsdName, KeyTable> scopes, XsdElementDecl? decl)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         // Every element reaches its governing type here, with xsi:type,
         // conditional type assignment and substitution already resolved - the one
         // place the node annotation can learn what a node was actually assessed
@@ -1148,6 +1160,7 @@ sealed class XsdInstanceValidator
     /// </summary>
     private static void AssessNilledComplex(XsdValidationRun run, XsdComplexType type, IXdmNode element)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         // Fast path: no assertions in the schema (always so in 1.0)
         if (!run.IsAssertTypesRecorded || run.ChildModelOf(type).asserts.Count == 0)
         {
@@ -1182,6 +1195,7 @@ sealed class XsdInstanceValidator
     /// </summary>
     private static void AssessNilledElement(XsdValidationRun run, IXsdType? type, IXdmNode element)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         // A nilled element keeps its declared type annotation - only the value
         // checks are waived, so the annotation is as real as any other element's
         run.NoteNodeType(element, type);
@@ -1243,6 +1257,7 @@ sealed class XsdInstanceValidator
     /// </summary>
     private static void ValidateElementAgainstImpl(XsdValidationRun run, XsdElementDecl decl, IXdmNode element, Dictionary<XsdName, KeyTable> scopes, List<string>? extraFixed)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         run.NoteNodeDeclaration(element, decl);
         IXsdType? type = decl.type;
         string? xsiTypeText = XsdNodes.AttrNS(element, XsdConstants.NsXsi, "type");
@@ -1465,6 +1480,7 @@ sealed class XsdInstanceValidator
     /// </summary>
     internal static void ValidateElementAgainst(XsdValidationRun run, XsdElementDecl decl, IXdmNode element, Dictionary<XsdName, KeyTable> scopes, List<string>? extraFixed)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         try
         {
             ValidateElementAgainstImpl(run, decl, element, scopes, extraFixed);
@@ -1525,6 +1541,7 @@ sealed class XsdInstanceValidator
     /// </summary>
     internal static void ValidateAsType(XsdValidationRun run, IXsdType type, IXdmNode element)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         try
         {
             run.EnterElement();
@@ -1758,6 +1775,7 @@ sealed class XsdInstanceValidator
     /// </summary>
     internal static void ValidateRoot(XsdValidationRun run, IXdmNode root)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         ValidateRoot(run, root, XsdInstanceValidator.ValidateElement);
     }
 
@@ -1809,6 +1827,7 @@ sealed class XsdInstanceValidator
     /// <summary>Validate the validation root of an instance.</summary>
     private static XsdValidationResult ValidateDocument(XsdSchema schemaIn, IXdmNode? document, IXdmNode? root, string? instanceDir, XsdValidationOptions? options, Wrapper<XsdValidationRun>? runHolder)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         XsdSchema schema = schemaIn;
         if (root == null)
             return XsdValidationResult.CreateInvalid(XsdError.Of("", "no document element"));
@@ -1891,6 +1910,7 @@ sealed class XsdInstanceValidator
     /// </summary>
     internal static XsdValidationResult Validate(XsdSchema schema, string instance, XsdValidationOptions options)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         IXdmNode document;
         try
         {
@@ -1929,6 +1949,7 @@ sealed class XsdInstanceValidator
 
     private static void CollectNodeTypesRecursive(IXdmNode element, List<int> path, Dictionary<IXdmNode, IXsdType> types, Dictionary<IXdmNode, XsdElementDecl> decls, XsdSchemaView view, List<XsdNodeType> target)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         IXsdTypeDefinitionView? type = view.TypeDef(types.GetValueOrDefault(element));
         if (type != null)
         {

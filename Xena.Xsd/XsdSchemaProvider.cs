@@ -33,6 +33,7 @@ public sealed class XsdSchemaProvider : IXdmSchemaProvider
     /// <summary>Create a schema set over a compiled schema, with lenient entities.</summary>
     public static IXdmSchemaSet CreateSchemaSet(XsdSchema schema)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         return CreateSchemaSet(schema, true);
     }
 
@@ -108,6 +109,7 @@ public sealed class XsdSchemaProvider : IXdmSchemaProvider
     /// </summary>
     public IXdmSchemaSet Compile(IReadOnlyList<XdmSchemaSource> sources)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         return Compile(sources, true);
     }
 
@@ -119,6 +121,7 @@ public sealed class XsdSchemaProvider : IXdmSchemaProvider
     /// </summary>
     public IXdmSchemaSet Compile(IReadOnlyList<XdmSchemaSource> sources, bool readReferencedFiles)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         List<XsdSchemaSource> documents = new();
         foreach (var source in sources)
             documents.Add(ToSource(source));

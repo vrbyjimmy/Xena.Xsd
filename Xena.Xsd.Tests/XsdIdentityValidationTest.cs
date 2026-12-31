@@ -105,7 +105,7 @@ public sealed class XsdIdentityValidationTest
                     tally.wrong.Add(@case.Name + "/" + version.ID + ": valid=" + (verdict == Verdict.Valid));
             }
         tally.Finish("identity constraints");
-        Assert.IsTrue(tally.wrong.Count == 0, tally.wrong.ToString());
+        Assert.IsTrue(tally.wrong.Count == 0, JavaExtensions.JavaString(tally.wrong));
     }
 
     private static string NsSchema(string identityConstraint, string schemaAttrs)
@@ -162,7 +162,7 @@ public sealed class XsdIdentityValidationTest
                     tally.wrong.Add(@case[0] + "/" + version.ID + ": valid=" + (verdict == Verdict.Valid));
             }
         tally.Finish("identity constraint namespaces");
-        Assert.IsTrue(tally.wrong.Count == 0, tally.wrong.ToString());
+        Assert.IsTrue(tally.wrong.Count == 0, JavaExtensions.JavaString(tally.wrong));
     }
 
     private const string NilRule = "cvc-identity-constraint.4.2.3";

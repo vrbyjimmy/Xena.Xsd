@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <None Include="Resources\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Conformance\xsd-accepted-failures.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

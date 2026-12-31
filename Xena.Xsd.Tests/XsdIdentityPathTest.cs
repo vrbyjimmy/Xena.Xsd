@@ -136,6 +136,6 @@ public sealed class XsdIdentityPathTest
         Assert.IsNull(XsdIdentityPath.Parse("q:a", host!, ""));
         Assert.IsNull(XsdIdentityPath.Parse("descendant::a", host!, ""));
         Assert.IsNull(XsdIdentityPath.Parse("a|", host!, ""));
-        Assert.IsNull(XsdIdentityPath.Parse("..", host, ""));
+        Assert.IsNull(XsdIdentityPath.Parse("..", host!, ""));
     }
 }

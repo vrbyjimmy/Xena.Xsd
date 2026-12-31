@@ -66,3 +66,43 @@ internal static class XsdVersionExtensions
         public string ID => version == XsdVersion.V11 ? "1.1" : "1.0";
     }
 }
+
+/// <summary>Equality by content of the lists of a record, as Java records compare their List components.</summary>
+internal static class ContentEquality
+{
+    /// <summary>Whether two values are equal, lists item by item (nested lists too).</summary>
+    public static bool Equal(object? a, object? b)
+    {
+        if (ReferenceEquals(a, b))
+            return true;
+        if (a is null || b is null)
+            return false;
+        if (a is System.Collections.IList la && b is System.Collections.IList lb)
+        {
+            if (la.Count != lb.Count)
+                return false;
+            for (var i = 0; i < la.Count; i++)
+                if (!Equal(la[i], lb[i]))
+                    return false;
+            return true;
+        }
+
+        return a.Equals(b);
+    }
+
+    /// <summary>The hash code matching .Equal.</summary>
+    public static int Hash(object? value)
+    {
+        if (value is null)
+            return 0;
+        if (value is System.Collections.IList list)
+        {
+            var h = 1;
+            foreach (var item in list)
+                h = unchecked((31 * h) + Hash(item));
+            return h;
+        }
+
+        return value.GetHashCode();
+    }
+}

@@ -100,7 +100,7 @@ sealed class XsdIdentityCompiler
         string p = path.StartsWith(".//", StringComparison.Ordinal) ? path[3..] : path;
         if (p.Length == 0 || p.StartsWith("/", StringComparison.Ordinal) || p.Contains("//"))
             return false;
-        string[] segs = p.Split("/", -1);
+        string[] segs = p.Split('/');
         for (int i = 0; i < segs.Length; i++)
             if (!ValidStep(JavaText.Strip(segs[i]), field, i == segs.Length - 1, node))
                 return false;
@@ -114,6 +114,7 @@ sealed class XsdIdentityCompiler
     /// </summary>
     private static CompiledXPath CompileImpl(string expr, OrderedDictionary<string, string> ns, string defaultNS)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         StaticContext sc = new StaticContext();
         foreach (var entry in ns)
             if (entry.Key.Length != 0)
@@ -177,7 +178,7 @@ sealed class XsdIdentityCompiler
         }
         // No token of this grammar contains whitespace: drop it
         string collapsed = string.Join("", XsdLexHelper.XmlFields(expr));
-        foreach (var path in collapsed.Split("\\|", -1))
+        foreach (var path in collapsed.Split('|'))
             if (!ValidPath(path, field, node))
                 throw XsdCompiler.Invalid("", "invalid " + (field ? "field" : "selector") + " xpath " + XsdLexHelper.Quote(collapsed));
     }
@@ -242,6 +243,7 @@ sealed class XsdIdentityCompiler
     /// </summary>
     internal List<XsdIdentityConstraint> ParseIdentityConstraints(IXdmNode node)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         List<XsdIdentityConstraint> ret = new();
         foreach (var child in XsdNodes.Children(node))
         {
@@ -342,7 +344,7 @@ sealed class XsdIdentityCompiler
         Dictionary<XsdName, XsdIdentityConstraint> byName = new();
         foreach (var ic in this.c.allICs)
         {
-            XsdIdentityConstraint? prev = byName.GetValueOrDefault(ic.name);
+            XsdIdentityConstraint? prev = byName.Get(ic.name);
             if (prev != null && prev != ic)
                 throw XsdCompiler.Invalid(this.c.IsXsd11 ? "sch-props-correct.2" : "c-props-correct.1", "duplicate identity constraint " + ic.name);
             byName[ic.name] = ic;

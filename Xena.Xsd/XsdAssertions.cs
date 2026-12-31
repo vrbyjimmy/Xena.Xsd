@@ -241,6 +241,7 @@ sealed class XsdAssertions
     /// </summary>
     private static List<IXdmNode> InheritedAttrs(XsdValidationRun run, IXdmNode element)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         List<IXdmNode> ret = new();
         HashSet<XsdName> have = new();
         int attrs = element.AttributeCount;
@@ -315,6 +316,7 @@ sealed class XsdAssertions
     /// </summary>
     internal static XdmSequence TypedListValue(List<string> items, XsdSimpleType? itemType, XsdVersion version)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         List<IXdmItem> seq = new(items.Count);
         if (itemType != null && itemType.variety == XsdVariety.Union)
         {
@@ -339,6 +341,7 @@ sealed class XsdAssertions
     /// </summary>
     internal static XdmSequence TypedValueOf(XsdSimpleType type, string raw, XsdVersion version)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         string value = XsdWhiteSpace.Apply(type.EffectiveWhiteSpace(), raw);
         switch (type.variety)
         {
@@ -386,6 +389,7 @@ sealed class XsdAssertions
     /// <summary>go-xslt <code>selectAlternativeType</code>: conditional type assignment.</summary>
     internal static IXsdType? SelectAlternativeType(XsdValidationRun run, XsdElementDecl decl, IXdmNode element)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         // The test sees the element's attributes, inherited ones included
         // (3.4.4.1), but not its children (3.12.4: the [children] of the copy are
         // empty). The parent is not kept: the in-scope namespaces are copied, and
@@ -432,15 +436,15 @@ sealed class XsdAssertions
         }
 
 
-        public List < IXdmItem>? ResolveCollection(ResourceUri uri)
+        public IReadOnlyList<IXdmItem>? ResolveCollection(ResourceUri uri)
         {
-            return uri.AbsoluteUri.Length == 0 ? new() : null;
+            return uri.AbsoluteUri.Length == 0 ? [] : null;
         }
 
 
-        public List<string>? ResolveUriCollection(ResourceUri uri)
+        public IReadOnlyList<string>? ResolveUriCollection(ResourceUri uri)
         {
-            return uri.AbsoluteUri.Length == 0 ? new() : null;
+            return uri.AbsoluteUri.Length == 0 ? [] : null;
         }
     }
 }

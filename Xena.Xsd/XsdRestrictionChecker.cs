@@ -172,6 +172,7 @@ sealed class XsdRestrictionChecker
     /// </summary>
     private static bool MatchesOnlyEmptyImpl(XsdParticle? particle, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (particle == null || particle.max == 0)
             return true;
         // An element or wildcard contributes content
@@ -207,6 +208,7 @@ sealed class XsdRestrictionChecker
     /// </summary>
     private static Bounds ElementBounds(XsdParticle particle, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         // An element or wildcard contributes min..max elements
         if (!(particle.term is XsdModelGroup mg))
             return new Bounds(particle.min, particle.max);
@@ -284,6 +286,7 @@ sealed class XsdRestrictionChecker
     /// </summary>
     private bool LeavesMatchWildcard(XsdParticle? particle, XsdWildcard wc, HashSet<XsdModelGroup> seen, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (particle == null)
             return true;
         if (particle.term is XsdElementDecl decl)
@@ -315,6 +318,7 @@ sealed class XsdRestrictionChecker
     /// </summary>
     private bool LeavesMatchWildcard(XsdParticle particle, XsdWildcard wc)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         return LeavesMatchWildcard(particle, wc, new(), 0);
     }
 
@@ -444,6 +448,7 @@ sealed class XsdRestrictionChecker
     /// </summary>
     private bool LeavesSubstitutableFor(XsdParticle? particle, XsdElementDecl bt, HashSet<XsdModelGroup> seen, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (particle == null || particle.max == 0)
             return true;
         if (particle.term is XsdElementDecl decl)
@@ -480,6 +485,7 @@ sealed class XsdRestrictionChecker
     /// </summary>
     private bool LeavesSubstitutableFor(XsdParticle r, XsdElementDecl bt)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         return LeavesSubstitutableFor(r, bt, new(), 0);
     }
 
@@ -490,6 +496,7 @@ sealed class XsdRestrictionChecker
     /// </summary>
     private int ChoiceRunFits(XsdModelGroup mg, List<XsdParticle> bs, int bi)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         for (int end = bi + 1; end <= bs.Count; end++)
         {
             XsdModelGroup runGroup = new XsdModelGroup(XsdCompositor.Sequence);
@@ -514,6 +521,7 @@ sealed class XsdRestrictionChecker
     /// </summary>
     private bool RecurseSeq(List<XsdParticle> rs, List<XsdParticle> bs)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         int bi = 0;
         foreach (var rp in rs)
         {
@@ -570,6 +578,7 @@ sealed class XsdRestrictionChecker
     /// </summary>
     private bool RecurseSeqLenient(List<XsdParticle> rs, List<XsdParticle> bs)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         int ri = 0;
         foreach (var bp in bs)
         {
@@ -612,6 +621,7 @@ sealed class XsdRestrictionChecker
     /// </summary>
     private bool RecurseChoiceOrdered(List<XsdParticle> rs, List<XsdParticle> bs)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         int bi = 0;
         foreach (var rp in rs)
         {
@@ -641,6 +651,7 @@ sealed class XsdRestrictionChecker
     /// </summary>
     private bool RecurseChoice(List<XsdParticle> rs, List<XsdParticle> bs)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         foreach (var rp in rs)
         {
             // A removed branch (maxOccurs=0) just drops that option
@@ -688,6 +699,7 @@ sealed class XsdRestrictionChecker
     /// </summary>
     private bool RecurseUnordered(List<XsdParticle> rs, List<XsdParticle> bs)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         bool b11 = Is11();
         bool[] used = new bool[bs.Count];
         bool[] reserved = new bool[bs.Count];
@@ -887,6 +899,7 @@ sealed class XsdRestrictionChecker
     /// </summary>
     private bool MapAndSumMapping(XsdModelGroup r, XsdModelGroup b)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         foreach (var rp in r.particles)
         {
             if (MatchesOnlyEmpty(rp))
@@ -910,6 +923,7 @@ sealed class XsdRestrictionChecker
     /// </summary>
     private bool GroupRestrictsGroup(XsdModelGroup r, XsdModelGroup b)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (r.compositor == b.compositor)
         {
             switch (r.compositor)
@@ -959,6 +973,7 @@ sealed class XsdRestrictionChecker
     /// </summary>
     private bool ParticleRestrictsGroup(XsdParticle r, XsdModelGroup b)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (b.compositor == XsdCompositor.Choice)
         {
             foreach (var bp in b.particles)
@@ -1012,6 +1027,7 @@ sealed class XsdRestrictionChecker
     /// </summary>
     private bool ParticleRestrictsOKRaw(XsdParticle? r, XsdParticle? b)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (r == null)
             return b == null || Emptiable(b);
         // Restricting an empty (no-particle) base: the derived particle is valid
@@ -1146,6 +1162,7 @@ sealed class XsdRestrictionChecker
     /// </summary>
     internal bool ParticleRestrictsOK(XsdParticle? r, XsdParticle? b)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (this.depth >= XsdModelLimits.MaxDepth)
             throw XsdModelLimits.TooDeep();
         this.depth++;

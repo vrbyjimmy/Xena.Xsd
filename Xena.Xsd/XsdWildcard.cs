@@ -62,6 +62,7 @@ sealed class XsdWildcard : IXsdTerm
 
     internal bool AdmitsNamespace(string ns)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (this.parts.Count != 0)
         {
             foreach (var part in this.parts)
@@ -84,6 +85,7 @@ sealed class XsdWildcard : IXsdTerm
 
     internal bool AdmitsUnnamedNamespace()
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (this.parts.Count != 0)
         {
             foreach (var part in this.parts)
@@ -101,6 +103,7 @@ sealed class XsdWildcard : IXsdTerm
     /// </summary>
     internal void CollectNamedNamespaces(HashSet<string> target)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         foreach (var part in this.parts)
             part.CollectNamedNamespaces(target);
         target.UnionWith(this.namespaces);
@@ -115,6 +118,7 @@ sealed class XsdWildcard : IXsdTerm
     /// </summary>
     internal bool ExcludesDefined()
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (this.parts.Count == 0)
             return this.notDefined;
         foreach (var part in this.parts)
@@ -129,6 +133,7 @@ sealed class XsdWildcard : IXsdTerm
     /// </summary>
     internal void CollectNotNames(List<XsdName> target)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         foreach (var part in this.parts)
             part.CollectNotNames(target);
         target.AddRange(this.notNames);
@@ -136,6 +141,7 @@ sealed class XsdWildcard : IXsdTerm
 
     internal bool Admits(XsdName name, bool useDefined)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (this.parts.Count != 0)
         {
             bool partsUseDefined = useDefined && ExcludesDefined();

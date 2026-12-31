@@ -117,7 +117,7 @@ public sealed class XsdSchemaModelTest
     public void TestGlobalsAndTypes()
     {
         XsdSchemaView s = CompileMain();
-        Assert.AreEqual("[DarkRedTag, Invoice, RedTag, Tag]", Locals(s.AllGlobalElements).ToString());
+        Assert.AreEqual("[DarkRedTag, Invoice, RedTag, Tag]", JavaExtensions.JavaString(Locals(s.AllGlobalElements)));
         // BuiltinBase follows restriction chains, across the imported file
         IXsdTypeDefinitionView? money = s.GetType(T("Money"));
         Assert.IsNotNull(money);
@@ -137,7 +137,7 @@ public sealed class XsdSchemaModelTest
         Assert.AreEqual(XsdVariety.Union, union!.Variety);
         Assert.AreEqual(2, union.MemberTypes.Count);
         Assert.AreEqual("integer", union.MemberTypes[1].BuiltinBase.Local);
-        Assert.AreEqual("[a, b]", ((XsdSimpleTypeView)s.GetType(T("Kind"))!).Enumeration.ToString());
+        Assert.AreEqual("[a, b]", JavaExtensions.JavaString(((XsdSimpleTypeView)s.GetType(T("Kind"))!).Enumeration));
     }
 
     /// <summary>
@@ -254,8 +254,8 @@ public sealed class XsdSchemaModelTest
         XsdWildcardView wc = (XsdWildcardView)mix.ContentParticles[0].Term;
         Assert.AreEqual("other", wc.Mode);
         Assert.AreEqual("lax", wc.ProcessContents);
-        Assert.AreEqual("[DarkRedTag, RedTag]", Locals(s.GetAllSubstitutionMembers(T("Tag"))).ToString());
-        Assert.AreEqual("[" + T("RedTag") + "]", s.GetElement(T("DarkRedTag"))!.SubstitutionGroups.ToString());
+        Assert.AreEqual("[DarkRedTag, RedTag]", JavaExtensions.JavaString(Locals(s.GetAllSubstitutionMembers(T("Tag")))));
+        Assert.AreEqual("[" + T("RedTag") + "]", JavaExtensions.JavaString(s.GetElement(T("DarkRedTag"))!.SubstitutionGroups));
         Assert.IsTrue(s.GetElement(T("Tag"))!.IsAbstract);
     }
 
@@ -323,7 +323,7 @@ public sealed class XsdSchemaModelTest
         Assert.AreEqual((2), f.MinLength);
         Assert.IsNull(f.Length);
         Assert.AreEqual("collapse", f.WhiteSpace);
-        Assert.AreEqual("[[A.*], [[A-Z]+, [A-Z]+X]]", f.Patterns.ToString());
+        Assert.AreEqual("[[A.*], [[A-Z]+, [A-Z]+X]]", JavaExtensions.JavaString(f.Patterns));
         XsdFacetsView? attr = ((XsdSimpleTypeView)s.GetType(T("Amount"))!).Facets;
         Assert.AreEqual((8), attr.TotalDigits);
         Assert.AreEqual((2), attr.FractionDigits);
@@ -343,7 +343,7 @@ public sealed class XsdSchemaModelTest
         // names the dangling reference
         Compiled dangling = XsdTestSupport.Compile("<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:element name=\"a\" type=\"nope\"/></xs:schema>", null, XsdVersion.V10);
         Assert.AreEqual(Verdict.Valid, dangling.Verdict, dangling.Message);
-        Assert.AreEqual("[element a]", dangling.Schema!.View.AllUnresolved.ToString());
+        Assert.AreEqual("[element a]", JavaExtensions.JavaString(dangling.Schema!.View.AllUnresolved));
     }
 
     /// <summary>A model without complex types, decided by the loader alone.</summary>
@@ -362,7 +362,7 @@ public sealed class XsdSchemaModelTest
             "</xs:schema>";
         XsdSchema schema = XsdSchema.Compile([XsdSchemaSource.OfText(schemaText, null)], XsdVersion.V10, new XsdCompileOptions().SetKeepDocumentation(true));
         XsdSchemaView s = schema.View;
-        Assert.AreEqual("[Any, DarkRedTag, Missing, RedTag, Tag]", Locals(s.AllGlobalElements).ToString());
+        Assert.AreEqual("[Any, DarkRedTag, Missing, RedTag, Tag]", JavaExtensions.JavaString(Locals(s.AllGlobalElements)));
         Assert.AreEqual(2, s.AllGlobalTypes.Count);
         // the four implicit xsi attributes plus the declared one
         Assert.AreEqual(5, s.AllGlobalAttributes.Count);
@@ -379,14 +379,14 @@ public sealed class XsdSchemaModelTest
         Assert.IsTrue(union.MemberTypes[2].Name.IsZero);
         // the substitution group head's type is inherited by a member without type
         Assert.AreEqual(Xs("string"), s.GetElement(T("RedTag"))!.Type.Name);
-        Assert.AreEqual("[DarkRedTag, RedTag]", Locals(s.GetAllSubstitutionMembers(T("Tag"))).ToString());
+        Assert.AreEqual("[DarkRedTag, RedTag]", JavaExtensions.JavaString(Locals(s.GetAllSubstitutionMembers(T("Tag")))));
         Assert.IsTrue(s.GetElement(T("DarkRedTag"))!.IsNillable);
         Assert.IsFalse(s.GetElement(T("RedTag"))!.IsNillable);
         // an element without type is xs:anyType
         IXsdTypeDefinitionView any = s.GetElement(T("Any"))!.Type;
         Assert.AreEqual(XsdComplexType.AnyTypeName, any.Name);
         Assert.AreEqual(XsdContentKind.Mixed, ((XsdComplexTypeView)any).ContentKind);
-        Assert.AreEqual("[element {urn:t}Missing]", s.AllUnresolved.ToString());
+        Assert.AreEqual("[element {urn:t}Missing]", JavaExtensions.JavaString(s.AllUnresolved));
         // views are cached
         Assert.AreSame(s.GetElement(T("Tag")), s.GetElement(T("Tag")));
         Assert.IsNull(s.GetElement(T("NoSuch")));

@@ -78,9 +78,9 @@ public sealed class XsdBridgeSpecTest
             {
                 set.ValidateDocument(TestXml.Parse(false, inst.Instance));
             }
-            catch (System.Xml.XmlException ex)
+            catch (XdmValidationException)
             {
-                valid = ex.GetType() != typeof (XdmValidationException);
+                valid = false;
             }
             Assert.IsTrue(inst.Valid == valid, inst.Instance);
         }

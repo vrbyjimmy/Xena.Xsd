@@ -58,6 +58,7 @@ public sealed class XsdSchemaView
     /// </summary>
     private static void WalkSimple(XsdSimpleType? type, string where, HashSet<object> seen, SortedSet<string> @out, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (type == null || depth > MaxDepth)
             return;
         if (type == XsdSimpleType.Absent)
@@ -85,6 +86,7 @@ public sealed class XsdSchemaView
     /// </summary>
     private static void WalkType(IXsdType? type, string where, HashSet<object> seen, SortedSet<string> @out, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (depth > MaxDepth)
             return;
         if (type is XsdSimpleType st)
@@ -111,6 +113,7 @@ public sealed class XsdSchemaView
     /// </summary>
     private static void WalkParticle(XsdParticle? particle, string where, HashSet<object> seen, SortedSet<string> @out, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (particle == null || depth > MaxDepth)
             return;
         if (particle.term is XsdElementDecl decl)
@@ -225,6 +228,7 @@ public sealed class XsdSchemaView
     /// </summary>
     internal XsdParticleView Particle(XsdParticle particle)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         List<XsdDocumentation> docs = particle.docs == null ? new()
                                                                                                                                                           : particle.docs.Clone();
         IXsdTermView term;

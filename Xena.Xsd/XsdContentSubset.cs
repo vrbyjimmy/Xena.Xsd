@@ -357,7 +357,7 @@ break;
                     return SubsetAnswer.Unknown;
                 State nb = bs == null || bs.State.IsDead ? State.Dead : bs.State;
                 PairKey key = new PairKey(ds.State, nb);
-                int? to = known.GetValueOrDefault(key);
+                int? to = known.Get(key);
                 int toCount;
                 if (to != null)
                     toCount = to.Value;

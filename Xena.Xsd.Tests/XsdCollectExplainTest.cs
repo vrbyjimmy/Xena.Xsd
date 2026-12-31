@@ -115,7 +115,7 @@ public sealed class XsdCollectExplainTest
                 foreach (var error in result.Errors)
                     if (error.Kind.Equals(@case[1]) && (@case[2].Length == 0 || error.Particle.EndsWith(@case[2], StringComparison.Ordinal)))
                         found = true;
-                Assert.IsTrue(found, @case[0] + " has no " + @case[1] + " error for " + @case[2] + ": " + result.Errors);
+                Assert.IsTrue(found, @case[0] + " has no " + @case[1] + " error for " + @case[2] + ": " + JavaExtensions.JavaString(result.Errors));
             }
             // Two independent defects are both reported
             HashSet<string> kinds = Kinds(schema.ValidateText("<s><a/><c/><c/><c/></s>"));
@@ -196,7 +196,7 @@ public sealed class XsdCollectExplainTest
                 XsdValidationResult result = schema.ValidateText(@case[0], new XsdValidationOptions().SetLanguage(@case[1]));
                 Assert.IsFalse(result.Valid, @case[0]);
                 XsdError? error = ByRule(result.Errors, @case[2]);
-                Assert.IsNotNull(error, @case[0] + " lang=" + @case[1] + ": " + result.Errors);
+                Assert.IsNotNull(error, @case[0] + " lang=" + @case[1] + ": " + JavaExtensions.JavaString(result.Errors));
                 Assert.AreEqual(@case[3], error.Message);
             }
             // without a language: no xml:lang first, else the first entry
@@ -278,7 +278,7 @@ public sealed class XsdCollectExplainTest
                 foreach (var error in all.Errors)
                     if (error.Code.Equals(first.Errors[0].Code))
                         found = true;
-                Assert.IsTrue(found, inst + ": " + first.Errors + " not in " + all.Errors);
+                Assert.IsTrue(found, inst + ": " + JavaExtensions.JavaString(first.Errors) + " not in " + JavaExtensions.JavaString(all.Errors));
             }
         }
     }

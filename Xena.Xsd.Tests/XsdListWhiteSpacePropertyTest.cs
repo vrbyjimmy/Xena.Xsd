@@ -236,7 +236,7 @@ break;
                                                                                   else
                                                                                       expected = (variantCount) switch
                                                                                       {
-                                                                                          0 => value.Count == a, 1 => value.Count >= a && value.Count <= b, _ => enumValues.Contains(value), };
+                                                                                          0 => value.Count == a, 1 => value.Count >= a && value.Count <= b, _ => enumValues.Any(e => e.SequenceEqual(value)), };
                                                                                   for (int i = 0; i < 2; ++i)
                                                                                   {
                                                                                       XsdVersion version = i == 0 ? XsdVersion.V10 : XsdVersion.V11;

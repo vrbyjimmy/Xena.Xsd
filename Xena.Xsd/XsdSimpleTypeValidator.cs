@@ -276,6 +276,7 @@ sealed class XsdSimpleTypeValidator
     /// </summary>
     private static bool MayHoldQNameRecursive(XsdSimpleType? type, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (type == null)
             return false;
         if (depth > MaxDepth)
@@ -301,6 +302,7 @@ sealed class XsdSimpleTypeValidator
 
     private static bool ListEnumMatch(XsdFacetSet facets, List<string> items, XsdSimpleType? item, IXdmNode? at, bool qNames, int depth, XsdVersion version)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (item == null)
             return false;
         for (int @enum = 0; @enum < facets.enumeration.Count; @enum++)
@@ -371,6 +373,7 @@ sealed class XsdSimpleTypeValidator
     /// </summary>
     private static void CheckListRecursive(XsdSimpleType type, string valueText, IXdmNode? at, HashSet<XsdSimpleType> active, int depth, XsdVersion version)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         List<string> items = XsdLexHelper.XmlFields(valueText);
         // Items that can be QNames are compared as expanded names where the
         // namespaces of the instance are known (Datatypes 1.1 section 3.3.18), not
@@ -435,6 +438,7 @@ sealed class XsdSimpleTypeValidator
     /// </summary>
     private static void CheckUnionRecursive(XsdSimpleType type, string value, IXdmNode? at, HashSet<XsdSimpleType> active, int depth, XsdVersion version)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         XsdSimpleType? accepting = null;
         active.Add(type);
         try
@@ -520,6 +524,7 @@ sealed class XsdSimpleTypeValidator
     /// </summary>
     private static void CheckAtomicRecursive(XsdSimpleType type, string value, IXdmNode? at, HashSet<XsdSimpleType> active, int depth, XsdVersion version)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         // The base chain, walked iteratively: the deepest base is checked first
         List<XsdSimpleType> chain = new();
         XsdSimpleType? @delegate = null;
@@ -569,6 +574,7 @@ sealed class XsdSimpleTypeValidator
     /// </summary>
     private static void CheckInRecursive(XsdSimpleType type, string value, IXdmNode? at, HashSet<XsdSimpleType> active, int depth, XsdVersion version)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (depth > MaxDepth)
             throw TooDeep();
         if (type == XsdSimpleType.Absent)
@@ -603,6 +609,7 @@ sealed class XsdSimpleTypeValidator
     /// </summary>
     private static void ValidateInRecursive(XsdSimpleType type, string raw, IXdmNode? at, HashSet<XsdSimpleType> active, int depth, XsdVersion version)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         CheckInRecursive(type, XsdWhiteSpace.Apply(type.CachedWhiteSpace, raw), at, active, depth, version);
     }
 
@@ -614,6 +621,7 @@ sealed class XsdSimpleTypeValidator
     /// </summary>
     private static XsdSimpleType? FirstMember(XsdSimpleType type, string raw, XsdVersion version)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         HashSet<XsdSimpleType> active = new();
         active.Add(type);
         foreach (var member in type.members)
@@ -650,6 +658,7 @@ sealed class XsdSimpleTypeValidator
     /// </summary>
     private static bool ValuesEqualRecursive(XsdSimpleType typeA, string a, IXdmNode? atA, XsdSimpleType typeB, string b, IXdmNode? atB, int depth, XsdVersion version)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (depth > MaxDepth)
             throw TooDeep();
         if (typeA.variety == XsdVariety.Union)
@@ -721,6 +730,7 @@ sealed class XsdSimpleTypeValidator
     /// </summary>
     private static bool UnionEnumMatch(XsdSimpleType step, string value, IXdmNode? at, XsdSimpleType accepting, int depth, XsdVersion version)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         XsdFacetSet facets = step.facets;
         bool qNames = at != null && MayHoldQNameRecursive(step, depth + 1);
         // Fast path: a literal spelled like the value has the same first member
@@ -783,6 +793,7 @@ sealed class XsdSimpleTypeValidator
     /// </summary>
     internal static void CheckIn(XsdSimpleType type, string value, IXdmNode? at, XsdVersion version)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         CheckInRecursive(type, value, at, new(), 0, version);
     }
 
@@ -821,6 +832,7 @@ sealed class XsdSimpleTypeValidator
     /// </summary>
     internal static XsdSimpleType? FirstMemberRaw(XsdSimpleType type, string raw, XsdVersion version)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         return FirstMember(type, raw, version);
     }
 }

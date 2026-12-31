@@ -320,6 +320,7 @@ sealed class XsdComponentParser
     /// </summary>
     private XsdAttributeUse ParseAttrUse(IXdmNode node)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         XsdAttributeUse use = new XsdAttributeUse();
         use.docs = this.c.DocsOf(node);
         use.msgs = XsdMessages.MessagesOf(node);
@@ -454,6 +455,7 @@ sealed class XsdComponentParser
     /// </summary>
     private XsdEffectiveAttributes ParseAttributes(IXdmNode node)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         List<XsdAttributeUse> uses = new();
         XsdWildcard? wc = null;
         XsdWildcard? localWC = null;
@@ -516,6 +518,7 @@ sealed class XsdComponentParser
     /// <summary>go-xslt <code>parseLocalElement</code>: a local declaration or a reference.</summary>
     private XsdElementDecl ParseLocalElement(IXdmNode node)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         string? @ref = XsdNodes.Attr(node, "ref");
         if (@ref != null)
         {
@@ -568,6 +571,7 @@ sealed class XsdComponentParser
     /// <summary>go-xslt <code>parseModelGroup</code>: a sequence, choice or all.</summary>
     private XsdModelGroup ParseModelGroup(IXdmNode node)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         XsdModelGroup mg = new XsdModelGroup();
         mg.msgs = XsdMessages.MessagesOf(node);
         mg.compositor = (XsdNodes.LocalName(node)) switch
@@ -610,6 +614,7 @@ sealed class XsdComponentParser
     /// </summary>
     private XsdParticle? ParseContentModel(IXdmNode node)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         foreach (var child in XsdNodes.Children(node))
         {
             if (!XsdNodes.IsXSElement(child))
@@ -646,6 +651,7 @@ sealed class XsdComponentParser
     /// </summary>
     private void ParseSimpleContent(XsdComplexType ct, IXdmNode sc)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         ct.kind = XsdContentKind.Simple;
         IXdmNode? ext = XsdNodes.FirstXSChild(sc, "extension");
         IXdmNode? res = XsdNodes.FirstXSChild(sc, "restriction");
@@ -724,6 +730,7 @@ sealed class XsdComponentParser
     /// </summary>
     private void ParseComplexContent(XsdComplexType ct, IXdmNode cc, bool mixedIn)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         bool mixed = mixedIn;
         // src-ct.5 (1.1): @mixed on complexType and complexContent must agree
         if (this.c.IsXsd11)
@@ -890,6 +897,7 @@ sealed class XsdComponentParser
     /// </summary>
     private CompiledXPath CompileTest(string test, string? baseUri, OrderedDictionary<string, string> ns, string defaultNS, bool valueVar, string what)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         StaticContext sc = new StaticContext();
         foreach (var entry in ns)
             if (entry.Key.Length != 0)
@@ -917,6 +925,7 @@ sealed class XsdComponentParser
     /// </summary>
     internal XsdAssertion ParseAssert(IXdmNode node)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         XsdAssertion ret = new XsdAssertion();
         ret.test = XsdNodes.AttrOrEmpty(node, "test");
         ret.ns = XsdNodes.InScopeNamespaces(node);
@@ -933,6 +942,7 @@ sealed class XsdComponentParser
     /// </summary>
     internal List<XsdAssertion> ParseAsserts(IXdmNode node)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         List<XsdAssertion> ret = new();
         foreach (var child in XsdNodes.Children(node))
             if (XsdNodes.IsXS(child, "assert"))
@@ -951,6 +961,7 @@ sealed class XsdComponentParser
     /// </summary>
     internal List<XsdTypeAlternative> ParseAlternatives(IXdmNode node)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         List<XsdTypeAlternative> ret = new();
         IXdmNode? last = null;
         foreach (var child in XsdNodes.Children(node))
@@ -1127,6 +1138,7 @@ sealed class XsdComponentParser
     /// </summary>
     internal XsdParticle ParseParticle(IXdmNode node)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         this.c.EnterNesting();
         try
         {
@@ -1193,6 +1205,7 @@ sealed class XsdComponentParser
     /// </summary>
     internal void ParseComplexTypeInto(XsdComplexType ct, IXdmNode node)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         this.c.EnterNesting();
         try
         {
@@ -1255,6 +1268,7 @@ sealed class XsdComponentParser
     /// </summary>
     internal XsdModelGroup ParseGroupBody(IXdmNode node)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         foreach (var child in XsdNodes.Children(node))
             if (XsdNodes.IsXS(child, "sequence") || XsdNodes.IsXS(child, "choice") || XsdNodes.IsXS(child, "all"))
                 return ParseModelGroup(child);
@@ -1267,6 +1281,7 @@ sealed class XsdComponentParser
     /// </summary>
     internal XsdAttributeGroup ParseAttrGroupBody(IXdmNode node)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         XsdEffectiveAttributes attrs = ParseAttributes(node);
         List<XsdAttributeUse> kept = new();
         foreach (var use in attrs.Uses)

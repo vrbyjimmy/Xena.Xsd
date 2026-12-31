@@ -73,6 +73,7 @@ sealed class XsdUpa
         /// </summary>
         internal XsdParticle? Unfold(XsdParticle? particle, int depth)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             if (particle == null)
                 return null;
             XsdModelLimits.CheckDepth(depth);
@@ -142,6 +143,7 @@ sealed class XsdUpa
     /// </summary>
     private static bool NullableSeen(XsdParticle? particle, HashSet<XsdModelGroup> seen, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (particle == null || particle.min == 0)
             return true;
         if (!(particle.term is XsdModelGroup mg))
@@ -317,6 +319,7 @@ sealed class XsdUpa
     /// </summary>
     private static void Follow(XsdParticle? particle, Dictionary<XsdParticle, List<XsdParticle>> follow, HashSet<XsdModelGroup> seen, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         // A maxOccurs=0 particle contributes no positions
         if (particle == null || particle.max == 0)
             return;

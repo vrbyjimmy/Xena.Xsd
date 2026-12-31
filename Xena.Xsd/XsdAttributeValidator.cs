@@ -153,6 +153,7 @@ sealed class XsdAttributeValidator
     /// </summary>
     internal static void ValidateAttributes(XsdValidationRun run, XsdComplexType type, IXdmNode element)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         XsdEffectiveAttributes eff = run.Schema.EffectiveAttrs(type);
         List<XsdAttributeUse> uses = eff.Uses;
         int attrs = element.AttributeCount;

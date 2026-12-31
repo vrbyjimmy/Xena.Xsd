@@ -15,6 +15,27 @@ namespace Xena.Xsd;
 /// </summary>
 public sealed record XsdNodeType(List<int> ElementPath, XsdName? Attribute, IXsdTypeDefinitionView Type, XsdElementView? Declaration)
 {
+    /// <summary>Equal by the values of the components, lists by their items.</summary>
+    /// <param name="other">The other value.</param>
+    /// <returns>Whether they are equal.</returns>
+    public bool Equals(XsdNodeType? other) =>
+        other is not null &&
+            ContentEquality.Equal(this.ElementPath, other.ElementPath) &&
+            ContentEquality.Equal(this.Attribute, other.Attribute) &&
+            ContentEquality.Equal(this.Type, other.Type) &&
+            ContentEquality.Equal(this.Declaration, other.Declaration);
+
+    /// <inheritdoc/>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(ContentEquality.Hash(this.ElementPath));
+        hash.Add(ContentEquality.Hash(this.Attribute));
+        hash.Add(ContentEquality.Hash(this.Type));
+        hash.Add(ContentEquality.Hash(this.Declaration));
+        return hash.ToHashCode();
+    }
+
     /// <summary>Check whether the node is an attribute.</summary>
     public bool IsAttribute => Attribute != null;
 }

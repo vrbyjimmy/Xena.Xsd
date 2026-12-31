@@ -232,7 +232,7 @@ internal static class XsdTestSupport
                 bool wantValid = @case.Rule.Length == 0;
                 XsdValidationResult result = compiled.Schema!.ValidateText(@case.Instance);
                 if (result.Valid != wantValid)
-                    wrong.Add(label + ": valid=" + result.Valid + " " + result.Errors + ", want '" + @case.Rule + "'");
+                    wrong.Add(label + ": valid=" + result.Valid + " " + JavaExtensions.JavaString(result.Errors) + ", want '" + @case.Rule + "'");
                 else
                     if (!wantValid && !result.Errors.FirstOrNull()!.Code.Contains(@case.Rule))
                         wrong.Add(label + ": rule '" + result.Errors.FirstOrNull()!.Code + "', want '" + @case.Rule + "'");
@@ -279,7 +279,7 @@ internal static class XsdTestSupport
                 string label = doc.Instance + "/" + version.ID;
                 XsdValidationResult result = compiled.Schema!.ValidateText(doc.Instance);
                 if (result.Valid != doc.Valid)
-                    wrong.Add(label + ": validateText valid=" + result.Valid + " " + result.Errors);
+                    wrong.Add(label + ": validateText valid=" + result.Valid + " " + JavaExtensions.JavaString(result.Errors));
                 bool valid = true;
                 try
                 {

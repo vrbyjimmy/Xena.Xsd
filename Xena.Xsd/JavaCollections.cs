@@ -38,18 +38,6 @@ internal static class JavaCollections
     extension<TKey, TValue>(IDictionary<TKey, TValue> map)
         where TKey : notnull
     {
-        /// <summary>The value of a key, or the default if the key is absent.</summary>
-        public TValue? Get(TKey key) => map.TryGetValue(key, out var v) ? v : default;
-
-        /// <summary>Add the value if the key is absent; returns the value that was there before, or the default.</summary>
-        public TValue? PutIfAbsent(TKey key, TValue value)
-        {
-            if (map.TryGetValue(key, out var v))
-                return v;
-            map.Add(key, value);
-            return default;
-        }
-
         /// <summary>The value of a key, computed and added if the key is absent.</summary>
         public TValue ComputeIfAbsent(TKey key, Func<TKey, TValue> factory)
         {
@@ -63,5 +51,47 @@ internal static class JavaCollections
 
         /// <summary>The keys.</summary>
         public ICollection<TKey> KeySet() => map.Keys;
+    }
+}
+
+/// <summary>The lookups of Java maps of objects: an absent key gives null.</summary>
+internal static class JavaReferenceMaps
+{
+    extension<TKey, TValue>(IDictionary<TKey, TValue> map)
+        where TKey : notnull
+        where TValue : class?
+    {
+        /// <summary>The value of a key, or null if the key is absent.</summary>
+        public TValue? Get(TKey key) => map.TryGetValue(key, out var v) ? v : null;
+
+        /// <summary>Add the value if the key is absent; returns the value that was there before, or null.</summary>
+        public TValue? PutIfAbsent(TKey key, TValue value)
+        {
+            if (map.TryGetValue(key, out var v))
+                return v;
+            map.Add(key, value);
+            return null;
+        }
+    }
+}
+
+/// <summary>The lookups of Java maps of boxed values (Integer, Boolean...): an absent key gives null, never 0 or false.</summary>
+internal static class JavaValueMaps
+{
+    extension<TKey, TValue>(IDictionary<TKey, TValue> map)
+        where TKey : notnull
+        where TValue : struct
+    {
+        /// <summary>The value of a key, or null if the key is absent.</summary>
+        public TValue? Get(TKey key) => map.TryGetValue(key, out var v) ? v : null;
+
+        /// <summary>Add the value if the key is absent; returns the value that was there before, or null.</summary>
+        public TValue? PutIfAbsent(TKey key, TValue value)
+        {
+            if (map.TryGetValue(key, out var v))
+                return v;
+            map.Add(key, value);
+            return null;
+        }
     }
 }

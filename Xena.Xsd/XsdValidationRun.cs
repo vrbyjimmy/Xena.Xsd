@@ -604,6 +604,7 @@ sealed class XsdValidationRun
     /// </summary>
     private void NoteIDValuesImpl(XsdSimpleType? type, string value, IXdmNode? bind, IXdmNode source, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (type == null || depth > MaxIdUnionDepth)
             return;
         switch (type.variety)
@@ -678,6 +679,7 @@ sealed class XsdValidationRun
     /// </summary>
     internal void NoteIDValues(XsdSimpleType? type, string value, IXdmNode? bind, IXdmNode source)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         // Fast path: the cache tells that a value of the type carries no ID,
         // IDREF or ENTITY, which is the answer for nearly every value
         if (type == null || (type.validationCache != null && !type.validationCache.IdLike))
@@ -750,6 +752,7 @@ sealed class XsdValidationRun
     /// </summary>
     internal IXsdType? ElementTypeOf(IXdmNode element)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         // One lookup for the common case of a resolved type; a cached null (no
         // type could be determined) needs the second
         IXsdType? cached = this.typeCache.GetValueOrDefault(element);

@@ -442,6 +442,7 @@ sealed class XsdComponentChecks
     /// </summary>
     private static bool TypeRestrictsFromDepth(IXsdType? derived, IXsdType? @base, int depth, bool restrictionOnly)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (depth > 32)
             return true;
 
@@ -779,7 +780,7 @@ sealed class XsdComponentChecks
                 }
                 next.Set(top, (index + 1));
                 XsdName target = edges[index];
-                int? state = colour.GetValueOrDefault(target);
+                int? state = colour.Get(target);
                 if (state != null && state.Value == 1)
                 {
                     if (version == XsdVersion.V10)
@@ -984,6 +985,7 @@ sealed class XsdComponentChecks
     /// </summary>
     internal static bool ParticleEmptiable(XsdParticle? particle, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (particle == null || depth > 32)
             return true;
         if (particle.min == 0)

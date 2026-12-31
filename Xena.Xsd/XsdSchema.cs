@@ -156,6 +156,7 @@ public sealed class XsdSchema
     /// </summary>
     private XsdOpenContent? EffectiveOpenContentImpl(XsdComplexType ct, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (depth > 64)
             return null;
         HashSet<XsdComplexType> seen = new();

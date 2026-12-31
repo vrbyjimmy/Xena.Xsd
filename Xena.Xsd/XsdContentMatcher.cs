@@ -39,6 +39,7 @@ sealed class XsdContentMatcher
     /// </summary>
     private static bool AllMembersRecursive(XsdModelGroup mg, HashSet<XsdModelGroup> seen, List<XsdParticle> @out, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (depth > XsdModelLimits.MaxDepth)
             return false;
         // Cyclic group reference: stop rather than recurse forever
@@ -167,6 +168,7 @@ sealed class XsdContentMatcher
 
         private bool PartNullable(XsdParticle particle, HashSet<XsdModelGroup> seen, int depth)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             if (particle.min == 0)
                 return true;
             if (particle.term is XsdModelGroup mg)
@@ -184,6 +186,7 @@ sealed class XsdContentMatcher
         /// </summary>
         private bool GroupNullable(XsdModelGroup mg, HashSet<XsdModelGroup> seen, int depth)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             if (depth > XsdModelLimits.MaxDepth)
             {
                 this.exhausted = true;
@@ -311,6 +314,7 @@ sealed class XsdContentMatcher
         /// </summary>
         private BitSet Group(XsdModelGroup mg, int pos)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             switch (mg.compositor)
             {
                 case XsdCompositor.Choice:
@@ -349,6 +353,7 @@ sealed class XsdContentMatcher
         /// </summary>
         private BitSet TermOnce(IXsdTerm term, int pos)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             if (term is XsdElementDecl decl)
             {
                 if (pos < this.names.Length &&
@@ -380,6 +385,7 @@ sealed class XsdContentMatcher
 
         internal BitSet Particle(XsdParticle particle, int start)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             MKey key = new MKey(particle, start);
             BitSet? memo = this.memo.GetValueOrDefault(key);
             if (memo != null)

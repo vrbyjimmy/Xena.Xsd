@@ -575,6 +575,7 @@ sealed class XsdSimpleTypeParser
     /// </summary>
     private void CheckNotationUsableImpl(XsdSimpleType? type, int depth, HashSet<XsdSimpleType> visited)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (type == null || depth > MaxChain)
             return;
         // A union reachable along several paths (or from itself) is walked once
@@ -699,6 +700,7 @@ sealed class XsdSimpleTypeParser
     /// </summary>
     private void ParseRestriction(XsdSimpleType type, IXdmNode restriction)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         type.variety = XsdVariety.Atomic;
         string? baseRef = XsdNodes.Attr(restriction, "base");
         if (baseRef != null)
@@ -734,6 +736,7 @@ sealed class XsdSimpleTypeParser
     /// </summary>
     internal void RestrictSimple(XsdSimpleType type, IXdmNode restriction)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         type.variety = XsdVariety.Atomic;
         if (!type.baseBuiltin && type.@base != null)
             switch (type.@base.variety)
@@ -780,6 +783,7 @@ sealed class XsdSimpleTypeParser
     /// </summary>
     private void ParseList(XsdSimpleType type, IXdmNode list)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         type.variety = XsdVariety.List;
         string? itemRef = XsdNodes.Attr(list, "itemType");
         if (itemRef != null)
@@ -825,6 +829,7 @@ sealed class XsdSimpleTypeParser
     /// </summary>
     private void ParseUnion(XsdSimpleType type, IXdmNode union)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         type.variety = XsdVariety.Union;
         string? memberTypes = XsdNodes.Attr(union, "memberTypes");
         if (memberTypes != null)
@@ -919,6 +924,7 @@ sealed class XsdSimpleTypeParser
     /// </summary>
     internal void ParseFacets(XsdSimpleType type, IXdmNode restriction)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         List<XsdPattern> patternGroup = new();
         List<string> patternSrc = new();
         HashSet<string> seen = new();
@@ -1087,6 +1093,7 @@ sealed class XsdSimpleTypeParser
     /// </summary>
     internal void ParseSimpleTypeInto(XsdSimpleType type, IXdmNode node)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         this.c.EnterNesting();
         try
         {

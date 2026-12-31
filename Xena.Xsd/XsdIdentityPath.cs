@@ -87,6 +87,7 @@ sealed class XsdIdentityPath
 
         internal bool MatchesName(XsdName name)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             return this.test.MatchesName(name);
         }
     }
@@ -225,13 +226,13 @@ sealed class XsdIdentityPath
     {
         string collapsed = string.Join("", XsdLexHelper.XmlFields(expr));
         List<Alternative> alternatives = new();
-        foreach (var path in collapsed.Split("\\|", -1))
+        foreach (var path in collapsed.Split('|'))
         {
             bool descendant = path.StartsWith(".//", StringComparison.Ordinal);
             string rest = descendant ? path[3..] : path;
             if (rest.Length == 0)
                 return null;
-            string[] parts = rest.Split("/", -1);
+            string[] parts = rest.Split('/');
             List<Step> steps = new();
             for (int i = 0; i < parts.Length; i++)
             {

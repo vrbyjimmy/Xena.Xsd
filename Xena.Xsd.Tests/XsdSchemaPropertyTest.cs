@@ -178,9 +178,9 @@ public sealed class XsdSchemaPropertyTest
         {
             Assert.IsFalse(nodeType.ElementPath.Count == 0, instance);
             IXdmNode? element = ResolveElement(document, nodeType.ElementPath);
-            Assert.IsNotNull(element, instance + " " + nodeType.ElementPath);
+            Assert.IsNotNull(element, instance + " " + JavaExtensions.JavaString(nodeType.ElementPath));
             if (nodeType.IsAttribute)
-                Assert.IsNotNull(element.GetAttribute(nodeType.Attribute!.Space, nodeType.Attribute.Local), instance + " " + nodeType.ElementPath + " " + nodeType.Attribute);
+                Assert.IsNotNull(element.GetAttribute(nodeType.Attribute!.Space, nodeType.Attribute.Local), instance + " " + JavaExtensions.JavaString(nodeType.ElementPath) + " " + nodeType.Attribute);
         }
     }
 
@@ -262,9 +262,9 @@ public sealed class XsdSchemaPropertyTest
         StringBuilder sb = new StringBuilder("<item");
         List<string> expected = new();
         List<OpenElement> stack = new();
-        OpenElement root = new OpenElement(new((0)));
+        OpenElement root = new OpenElement([0]);
         stack.Add(root);
-        expected.Add(root.path.ToString()!);
+        expected.Add(JavaExtensions.JavaString(root.path));
         int attr = 0;
         bool valid = true;
         foreach (var op in ops)
@@ -281,7 +281,7 @@ public sealed class XsdSchemaPropertyTest
                     cur.hasAttribute = true;
                     // The start tag is still open, so the element is the last entry and its attribute
                     // follows it directly
-                    expected.Add(cur.path.ToString() + "@n");
+                    expected.Add(JavaExtensions.JavaString(cur.path) + "@n");
                     if (!value.Strip().Matches("[+-]?[0-9]{1,9}"))
                         valid = false;
                 }
@@ -300,7 +300,7 @@ public sealed class XsdSchemaPropertyTest
                     path.Add((cur.childElements++));
                     OpenElement child = new OpenElement(path);
                     stack.Add(child);
-                    expected.Add(path.ToString()!);
+                    expected.Add(JavaExtensions.JavaString(path));
                     sb.Append("<item");
                     break;
                 }
@@ -401,7 +401,7 @@ public sealed class XsdSchemaPropertyTest
                                                             }
                                                             else
                                                                 Assert.AreEqual(new XsdName("", "T"), nodeType.Type.Name);
-                                                            reported.Add(nodeType.ElementPath.ToString() +
+                                                            reported.Add(JavaExtensions.JavaString(nodeType.ElementPath) +
                                                                 (nodeType.IsAttribute ? "@n" : ""));
                                                         }
                                                         if (instance.Valid)

@@ -225,7 +225,7 @@ public sealed class XsdInstanceValidationTest
             }
         }
         tally.Finish("instance validation");
-        Assert.IsTrue(tally.wrong.Count == 0, tally.wrong.ToString());
+        Assert.IsTrue(tally.wrong.Count == 0, JavaExtensions.JavaString(tally.wrong));
     }
 
     private static string FirstErrorCode(XsdSchema? schema, string instance)

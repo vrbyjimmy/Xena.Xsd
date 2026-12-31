@@ -296,6 +296,7 @@ sealed class XsdIdentityValidator
     /// </summary>
     private static string FieldKeyValueRecursive(XsdSimpleType? type, IXdmNode scope, string value, XsdVersion version, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (type == null)
             return XsdWhiteSpace.CollapseText(value);
         // The comparison value is the field's value after the type's own

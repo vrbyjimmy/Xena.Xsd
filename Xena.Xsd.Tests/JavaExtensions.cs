@@ -45,6 +45,17 @@ internal static class JavaExtensions
         }
     }
 
+    /// <summary>A value as Java's toString writes it: a collection as [a, b], null as null.</summary>
+    public static string JavaString(object? value) => value switch
+    {
+        null => "null",
+        string text => text,
+        bool flag => flag ? "true" : "false",
+        System.Collections.IDictionary map => "{" + string.Join(", ", map.Keys.Cast<object?>().Select(k => JavaString(k) + "=" + JavaString(map[k!]))) + "}",
+        System.Collections.IEnumerable items => "[" + string.Join(", ", items.Cast<object?>().Select(JavaString)) + "]",
+        _ => value.ToString() ?? "null",
+    };
+
     /// <summary>A number with leading zeros up to a width (StringHelper.getLeadingZero).</summary>
     public static string GetLeadingZero(long value, int width) =>
         value < 0 ? "-" + (-value).ToString(CultureInfo.InvariantCulture).PadLeft(width, '0') : value.ToString(CultureInfo.InvariantCulture).PadLeft(width, '0');

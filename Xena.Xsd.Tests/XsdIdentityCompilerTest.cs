@@ -111,7 +111,7 @@ public sealed class XsdIdentityCompilerTest
         Assert.AreEqual("key", key.kind);
         Assert.AreEqual(new XsdName("urn:t", "k"), key.name);
         Assert.AreEqual("t:a", key.selectorSrc);
-        Assert.AreEqual("[@id]", key.fieldRaw.ToString());
+        Assert.AreEqual("[@id]", JavaExtensions.JavaString(key.fieldRaw));
         XsdIdentityConstraint @ref = decl.constraints[1];
         Assert.AreEqual(new XsdName("urn:t", "k"), @ref.refer);
         Assert.AreNotSame(key.selector, @ref.selector);

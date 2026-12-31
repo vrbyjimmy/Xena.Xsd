@@ -8,6 +8,23 @@ namespace Xena.Xsd;
 /// </summary>
 public sealed record XsdValidationResult(bool Valid, List<XsdError> Errors)
 {
+    /// <summary>Equal by the values of the components, lists by their items.</summary>
+    /// <param name="other">The other value.</param>
+    /// <returns>Whether they are equal.</returns>
+    public bool Equals(XsdValidationResult? other) =>
+        other is not null &&
+            ContentEquality.Equal(this.Valid, other.Valid) &&
+            ContentEquality.Equal(this.Errors, other.Errors);
+
+    /// <inheritdoc/>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(ContentEquality.Hash(this.Valid));
+        hash.Add(ContentEquality.Hash(this.Errors));
+        return hash.ToHashCode();
+    }
+
     /// <summary>Create a valid result.</summary>
     public static XsdValidationResult CreateValid()
     {

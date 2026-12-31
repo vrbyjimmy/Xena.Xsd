@@ -232,7 +232,8 @@ public sealed class XsdSpecClauseTest
         XsdSchema schema = XsdSchema.Compile([XsdSchemaSource.OfFile(schemaFile)], XsdVersion.V11, null);
         string instance = dir.Resolve("when.xml");
         File.WriteAllText(instance, "<when>2010-10-16</when>");
-        Assert.IsTrue(schema.Validate(instance).Valid);
+        XsdValidationResult result = schema.Validate(instance);
+        Assert.IsTrue(result.Valid, JavaExtensions.JavaString(result.Errors));
         // Another document name selects the error alternative
         string other = dir.Resolve("other.xml");
         File.WriteAllText(other, "<when>2010-10-16</when>");

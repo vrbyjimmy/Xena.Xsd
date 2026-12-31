@@ -27,6 +27,7 @@ public sealed class XsdPatternMatcher
     /// <summary>Compile an XSD regular expression.</summary>
     public static XsdPatternMatcher Compile(string pattern, XsdVersion version)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         ValueEnforcer.NotNull(pattern, "Pattern");
         XsdPattern.ValidateSyntax(pattern, version);
         return new XsdPatternMatcher(XsdPattern.Compile(pattern, version));

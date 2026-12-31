@@ -102,7 +102,7 @@ public sealed class Matcher
 
     private bool MatchRepeat(Pattern.Repeat rep, int count, int pos, int lastPos, Func<int, bool> next)
     {
-        if (count < rep.Max && pos != lastPos &&
+        if (count < rep.Max && (pos != lastPos || count < rep.Min) &&
             this.Match(rep.Item, pos, p => this.MatchRepeat(rep, count + 1, p, pos, next)))
             return true;
         return count >= rep.Min && next(pos);

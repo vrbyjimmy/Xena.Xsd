@@ -37,6 +37,7 @@ sealed class XsdPattern
     /// </summary>
     private static string RewriteUnknownBlocks(string pattern)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         int[] a = Arith.GetCodePoints(pattern);
         StringBuilder sb = new StringBuilder(pattern.Length);
         bool inClass = false;
@@ -125,6 +126,7 @@ sealed class XsdPattern
     /// </summary>
     internal static void ValidateSyntax(string pattern, XsdVersion version)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         XsdRegexGrammar.Validate(pattern, version == XsdVersion.V11);
     }
 
@@ -135,6 +137,7 @@ sealed class XsdPattern
     /// </summary>
     internal static XsdPattern Compile(string pattern, XsdVersion version)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         bool xsd11 = version == XsdVersion.V11;
         string adjusted = EscapeAnchors(xsd11 ? RewriteUnknownBlocks(pattern) : pattern);
         try

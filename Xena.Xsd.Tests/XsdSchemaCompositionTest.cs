@@ -174,6 +174,6 @@ public sealed class XsdSchemaCompositionTest
         Compiled compiled = XsdTestSupport.Compile("<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:include schemaLocation=\"common.xsd\"/><xs:element name=\"e\" type=\"Code\"/></xs:schema>", null, XsdVersion.V10);
         // Code is not defined: in XSD 1.0 a missing type is tolerated until used
         Assert.AreEqual(Verdict.Valid, compiled.Verdict, compiled.Message);
-        Assert.AreEqual("[element e]", compiled.Schema!.View.AllUnresolved.ToString());
+        Assert.AreEqual("[element e]", JavaExtensions.JavaString(compiled.Schema!.View.AllUnresolved));
     }
 }

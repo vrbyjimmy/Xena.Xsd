@@ -54,6 +54,7 @@ sealed class XsdBigMatch
         /// </summary>
         private void CollectFirst(XsdParticle? particle, First first, HashSet<XsdModelGroup> seen, int depth)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             if (particle == null || particle.max == 0)
                 return;
             if (particle.term is XsdElementDecl decl)
@@ -141,6 +142,7 @@ sealed class XsdBigMatch
         /// </summary>
         private void Walk(XsdParticle? particle, int depth)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             if (particle == null || particle.max == 0 || !this.ok)
                 return;
             if (particle.term is XsdElementDecl decl)
@@ -217,6 +219,7 @@ sealed class XsdBigMatch
         /// <summary>Run one iteration of a term at a position.</summary>
         private int Term(IXsdTerm term, int pos)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             if (term is XsdElementDecl decl)
                 return pos < this.names.Length && this.schema.MatchesElementName(decl, this.names[pos]) ? pos + 1 : -1;
             if (term is XsdWildcard wc)
@@ -262,6 +265,7 @@ sealed class XsdBigMatch
         /// </summary>
         internal int Particle(XsdParticle? particle, int startPos)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             // A maxOccurs=0 particle matches nothing
             if (particle == null || particle.max == 0)
                 return startPos;
@@ -339,6 +343,7 @@ sealed class XsdBigMatch
     /// </summary>
     internal static bool FirstAcceptsTerm(XsdSchema schema, IXsdTerm term, XsdName name, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (term is XsdElementDecl decl)
             return schema.MatchesElementName(decl, name);
         if (term is XsdWildcard wc)

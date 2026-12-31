@@ -163,6 +163,7 @@ sealed class XsdOverride
     /// </summary>
     private static void SignatureRecursive(StringBuilder sb, IXdmNode node, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (depth > XsdCompiler.MaxNesting)
             throw new XsdUnsupportedException("xs:override children are nested deeper than " + XsdCompiler.MaxNesting + " levels");
         switch (node.Kind)

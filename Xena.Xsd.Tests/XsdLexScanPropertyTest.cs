@@ -81,7 +81,7 @@ public sealed class XsdLexScanPropertyTest
         {
             return Convert.ToBase64String(Convert.FromBase64String(stripped)).Equals(stripped);
         }
-        catch (ArgumentException)
+        catch (FormatException)
         {
             return false;
         }

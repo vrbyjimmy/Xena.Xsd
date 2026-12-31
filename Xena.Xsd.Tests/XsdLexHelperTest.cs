@@ -66,8 +66,8 @@ public sealed class XsdLexHelperTest
 
     public void TestXmlFields()
     {
-        Assert.AreEqual("[a, b, c]", XsdLexHelper.XmlFields("  a\tb\n\r c ").ToString());
-        Assert.AreEqual("[]", XsdLexHelper.XmlFields(" \t ").ToString());
+        Assert.AreEqual("[a, b, c]", JavaExtensions.JavaString(XsdLexHelper.XmlFields("  a\tb\n\r c ")));
+        Assert.AreEqual("[]", JavaExtensions.JavaString(XsdLexHelper.XmlFields(" \t ")));
         Assert.IsTrue(XsdLexHelper.LexEqualCollapsed(" a  b ", "a b"));
     }
 }

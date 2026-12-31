@@ -36,6 +36,7 @@ sealed class XsdRegexGrammar
 
     internal static bool IsBlockKnown(string name)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         try
         {
             XPathRegex.Compile("\\p{Is" + name + "}", "", true);
@@ -110,6 +111,7 @@ sealed class XsdRegexGrammar
     /// </summary>
     private static void ValidCharProp(string body, bool xsd11)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (body.StartsWith("Is", StringComparison.Ordinal))
         {
             string name = body[2..];
@@ -133,6 +135,7 @@ sealed class XsdRegexGrammar
 
     private static int ClassAtomEnd(int[] a, int j, bool xsd11)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (a[j] != '\\')
             return j + 1;
         if (j + 1 >= a.Length)
@@ -235,6 +238,7 @@ sealed class XsdRegexGrammar
     /// </summary>
     private static int ValidateCharClass(int[] a, int start, bool xsd11, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (depth > MaxClassNesting)
             throw new XsdUnsupportedException("Character class subtractions nested more than " + MaxClassNesting + " levels");
         int j = start + 1;
@@ -325,6 +329,7 @@ sealed class XsdRegexGrammar
     /// </summary>
     private static void ValidateImpl(string pattern, bool xsd11)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         int[] a = Arith.GetCodePoints(pattern);
         bool prevQuant = false;
         bool prevAtom = false;
@@ -416,6 +421,7 @@ sealed class XsdRegexGrammar
 
     internal static void Validate(string pattern, bool xsd11)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         try
         {
             ValidateImpl(pattern, xsd11);

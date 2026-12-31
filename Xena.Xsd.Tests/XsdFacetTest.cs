@@ -216,7 +216,7 @@ public sealed class XsdFacetTest
     {
         Tally tally = XsdTestSupport.RunCases(Cases, null, true);
         tally.Finish("facet constraints");
-        Assert.IsTrue(tally.wrong.Count == 0, tally.wrong.ToString());
+        Assert.IsTrue(tally.wrong.Count == 0, JavaExtensions.JavaString(tally.wrong));
     }
 
     [TestMethod]
@@ -269,7 +269,7 @@ public sealed class XsdFacetTest
             }
         }
         Console.WriteLine("facet validation: " + decided + " decided");
-        Assert.IsTrue(wrong.Count == 0, wrong.ToString());
+        Assert.IsTrue(wrong.Count == 0, JavaExtensions.JavaString(wrong));
         Assert.AreEqual(0, undecided, "undecided verdicts");
         Assert.IsTrue(decided > 100);
     }

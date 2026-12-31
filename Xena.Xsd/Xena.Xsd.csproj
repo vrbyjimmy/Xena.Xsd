@@ -12,7 +12,8 @@
     <FileVersion>1.0.0.0</FileVersion>
     <Authors>Jakub Vrbata</Authors>
     <Copyright>Copyright 2026 Jakub Vrbata. Port of phoxtrot, Copyright 2026 Philip Helger, and go-xslt, Copyright 2026 Tim Riep.</Copyright>
-    <Description>TODO</Description>
+    <Description>A native C# implementation of W3C XML Schema (XSD) 1.1 and 1.0 validation for .NET: assertions, conditional type assignment, open content, identity constraints, a schema component model and the post-schema-validation types of every node, built on the XPath 3.1 engine Xena.XPath. Goes beyond System.Xml.Schema, which validates XSD 1.0 only.</Description>
+    <PackageTags>xsd;xsd11;xsd-1.1;xml-schema;schema;validation;xml;assertions;xpath;xdm;dotnet</PackageTags>
     <PackageProjectUrl>https://github.com/vrbyjimmy/Xena.Xsd</PackageProjectUrl>
     <RepositoryUrl>https://github.com/vrbyjimmy/Xena.Xsd.git</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
@@ -23,7 +24,7 @@
 
   <!-- Xena.XPath from NuGet; -p:XenaXPathProject=<path of Xena.XPath.csproj> builds against a local checkout instead -->
   <ItemGroup Condition="'$(XenaXPathProject)' == ''">
-    <PackageReference Include="Xena.XPath" Version="1.1.0" />
+    <PackageReference Include="Xena.XPath" Version="1.2.0" />
   </ItemGroup>
   <ItemGroup Condition="'$(XenaXPathProject)' != ''">
     <ProjectReference Include="$(XenaXPathProject)" />

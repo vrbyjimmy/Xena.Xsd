@@ -279,6 +279,7 @@ sealed class XsdDocumentCollector
     /// </summary>
     private void CollectOverride(IXdmNode @override, XsdSchemaDocument sd, string path, string loc, List<XsdSchemaDocument> @out, HashSet<string> visited)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         string signature = XsdOverride.Signature(@override);
         string pathText = path.ToString();
         if (!visited.Add("ov:" + pathText + "\u0000" + sd.tns + "\u0000" + signature))
@@ -435,6 +436,7 @@ sealed class XsdDocumentCollector
     /// </summary>
     private void CollectImpl(IXdmNode element, string? baseDir, string selfPath, List<XsdSchemaDocument> @out, HashSet<string> visited, string adoptNs)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (adoptNs.Length != 0)
             AdoptNamespace(element, adoptNs);
         if (!StripVersioning(element, this.c.version))
