@@ -1,5 +1,5 @@
 Xena.Xsd
-Copyright 2026 Jakub Vrbata
+Copyright 2026-2027 Jakub Vrbata
 
 Xena.Xsd is a .NET port of the XML Schema validator phoxtrot-xsd of phoxtrot
 (https://github.com/phax/phoxtrot, commit 73dbbb253f59a7fb82ddcf184264e62f686f4925 of 2026-12-30),
