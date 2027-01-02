@@ -268,6 +268,24 @@ public sealed class XsdContentMatcherTest
             Assert.HasCount(1, schema.ValidateText(Document(invalid)).Errors);
     }
 
+    /// <summary>
+    /// Many invalid children of one element: which of them the open content takes is decided once, not for each of them.
+    /// </summary>
+    [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = false)]
+    [DataRow("1", 1)]
+    [DataRow("3", 3)]
+    [DataRow("unbounded", 3000)]
+    public void TestManyInvalidChildrenWithOpenContent(string maxOccurs, int errors)
+    {
+        XsdSchema schema = XsdSchema.Compile([XsdSchemaSource.OfText(Xs +
+            "<xs:element name=\"doc\"><xs:complexType><xs:openContent mode=\"interleave\"><xs:any processContents=\"skip\"/></xs:openContent>" +
+            $"<xs:sequence><xs:element name=\"a\" type=\"xs:int\" maxOccurs=\"{maxOccurs}\"/></xs:sequence></xs:complexType></xs:element></xs:schema>", null)], XsdVersion.V11, null);
+
+        // The model takes the first children, the surplus ones are open content, which is not assessed
+        Assert.HasCount(errors, schema.ValidateText("<doc>" + string.Concat(Enumerable.Repeat("<a>x</a>", 3000)) + "</doc>").Errors);
+    }
+
     private static readonly List<BigCase> BigCases = new();
 
     private static void Big(string name, string model, string extra, List<string> kids, bool valid)

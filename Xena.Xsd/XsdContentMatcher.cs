@@ -22,7 +22,10 @@ sealed class XsdContentMatcher
     /// <summary>Above this many children the linear counting matcher takes over.</summary>
     private const int MaxNfaChildren = 600;
     private const int StepBudget = 120_000;
-    /// <summary>The most child positions one matching run visits, the limit of large instances with open content.</summary>
+    /// <summary>
+    /// The most child positions one matching run, or all trial parses of one attribution together, visit: the limit of
+    /// large instances with open content.
+    /// </summary>
     private const long WorkBudget = 100_000_000;
 
     /// <summary>
@@ -95,7 +98,7 @@ sealed class XsdContentMatcher
         /// <summary>Recursion stack, to break cyclic group references.</summary>
         private readonly HashSet<MKey> active = new();
         private int budget = StepBudget;
-        private long work = WorkBudget;
+        private long work;
         private int depth;
         /// <summary>Budget (or depth) ran out: the verdict is undetermined.</summary>
         private bool exhausted;
@@ -119,8 +122,9 @@ sealed class XsdContentMatcher
         private int pinIndex = -1;
         private XsdElementDecl? pinDecl;
 
-        internal Matcher(XsdSchema schema, XsdName[] names, XsdWildcard? open, BitSet forceOpen, BitSet forceModel)
+        internal Matcher(XsdSchema schema, XsdName[] names, XsdWildcard? open, BitSet forceOpen, BitSet forceModel, long work = WorkBudget)
         {
+            this.work = work;
             this.schema = schema;
             this.names = names;
             this.open = open;
@@ -144,6 +148,9 @@ sealed class XsdContentMatcher
         }
 
         internal bool IsExhausted => this.exhausted;
+
+        /// <summary>What is left of the work budget.</summary>
+        internal long Work => this.work;
 
 
         /// <summary>
@@ -294,6 +301,7 @@ sealed class XsdContentMatcher
             int cur = pos;
             while (cur < this.names.Length)
             {
+                this.work--;
                 int picked = AllPick(members, counts, this.names[cur], cur);
                 if (picked < 0)
                 {
@@ -588,10 +596,11 @@ sealed class XsdContentMatcher
     /// One trial parse of .greedyOpenAttribution: whether the whole child
     /// list matches the model with the interleave wildcard and the given pins.
     /// </summary>
-    private static bool TryImpl(XsdSchema schema, XsdParticle particle, XsdName[] names, XsdWildcard open, BitSet forceOpen, BitSet forceModel)
+    private static bool TryImpl(XsdSchema schema, XsdParticle particle, XsdName[] names, XsdWildcard open, BitSet forceOpen, BitSet forceModel, ref long work)
     {
-        Matcher matcher = new Matcher(schema, names, open, forceOpen, forceModel);
+        Matcher matcher = new Matcher(schema, names, open, forceOpen, forceModel, work);
         bool matched = matcher.Particle(particle, 0).Get(names.Length);
+        work = matcher.Work;
         if (matcher.IsExhausted)
             throw new XsdUnsupportedException("pathological content model - no verdict");
         return matched;
@@ -631,7 +640,7 @@ sealed class XsdContentMatcher
     /// open047: an earlier same-named child pinned to the model leaves the later
     /// one to the wildcard). A parse with a run of children pinned to the model is
     /// one with each part of the run pinned too, so the end of the run is found by
-    /// bisection instead of one trial parse per child.
+    /// doubling steps and bisection instead of one trial parse per child.
     /// </summary>
     internal static BitSet? GreedyOpenAttribution(XsdSchema schema, XsdParticle? particle, List<IXdmNode> kids, XsdOpenContent openContent)
     {
@@ -641,9 +650,10 @@ sealed class XsdContentMatcher
             return null;
         BitSet open = new BitSet();
         XsdName[] names = NamesOf(kids);
+        long work = WorkBudget;
         // Without a parse nothing is pinned; the caller's overall match already
         // decided validity. With one, a child the model cannot take is open content.
-        if (!TryImpl(schema, particle, names, openContent.wildcard, new BitSet(), new BitSet()))
+        if (!TryImpl(schema, particle, names, openContent.wildcard, new BitSet(), new BitSet(), ref work))
             return open;
         HashSet<XsdName> modelNames = NamesOfModel(schema, particle, names);
         int[] candidates = Enumerable.Range(0, names.Length).Where(i => modelNames.Contains(names[i])).ToArray();
@@ -656,20 +666,20 @@ sealed class XsdContentMatcher
             // The model takes the candidates from..taken-1 and not those from..failed-1
             int taken = from;
             int failed = candidates.Length + 1;
-            int probe = candidates.Length;
+            int probe = from + 1;
             while (taken + 1 < failed)
             {
                 BitSet pins = model.Clone();
                 for (int i = from; i < probe; i++)
                     pins.Set(candidates[i]);
-                if (TryImpl(schema, particle, names, openContent.wildcard, open, pins))
+                if (TryImpl(schema, particle, names, openContent.wildcard, open, pins, ref work))
                 {
                     taken = probe;
                     model = pins;
                 }
                 else
                     failed = probe;
-                probe = taken + (failed - taken) / 2;
+                probe = failed > candidates.Length ? Math.Min(candidates.Length, from + 2 * (taken - from)) : taken + (failed - taken) / 2;
             }
             if (taken < candidates.Length)
                 open.Set(candidates[taken]);
