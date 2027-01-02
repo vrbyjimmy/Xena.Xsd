@@ -449,6 +449,8 @@ sealed class XsdContentMatcher
                     // Only advancing matches count, so this bounds the repetition
                     if (reps > names.Length + 1)
                         break;
+                    // The sets are as long as the children, whatever is in them
+                    this.work -= this.names.Length / 512;
                     BitSet next = new BitSet();
                     for (int pos = positions.NextSetBit(0); pos >= 0; pos = positions.NextSetBit(pos + 1))
                     {

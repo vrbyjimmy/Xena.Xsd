@@ -286,6 +286,18 @@ public sealed class XsdContentMatcherTest
         Assert.HasCount(errors, schema.ValidateText("<doc>" + string.Concat(Enumerable.Repeat("<a>x</a>", 3000)) + "</doc>").Errors);
     }
 
+    /// <summary>A large list whose attribution costs too much has no verdict, soon instead of after minutes.</summary>
+    [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = false)]
+    public void TestAttributionOfHugeListEnds()
+    {
+        XsdSchema schema = XsdSchema.Compile([XsdSchemaSource.OfText(Xs +
+            "<xs:element name=\"doc\"><xs:complexType><xs:openContent mode=\"interleave\"><xs:any processContents=\"skip\"/></xs:openContent>" +
+            "<xs:sequence><xs:element name=\"a\" type=\"xs:int\" maxOccurs=\"50000\"/></xs:sequence></xs:complexType></xs:element></xs:schema>", null)], XsdVersion.V11, null);
+
+        Assert.ThrowsExactly<XsdUnsupportedException>(() => schema.ValidateText("<doc>" + string.Concat(Enumerable.Repeat("<a>1</a>", 99_999)) + "<a>x</a></doc>"));
+    }
+
     private static readonly List<BigCase> BigCases = new();
 
     private static void Big(string name, string model, string extra, List<string> kids, bool valid)
