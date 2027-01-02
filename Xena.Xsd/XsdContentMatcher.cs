@@ -26,7 +26,7 @@ sealed class XsdContentMatcher
     /// The most child positions one matching run, or all trial parses of one attribution together, visit: the limit of
     /// large instances with open content.
     /// </summary>
-    private const long WorkBudget = 100_000_000;
+    private const long WorkBudget = 200_000_000;
 
     /// <summary>
     /// The memo key of Matcher.particle: a particle (by identity of the
@@ -449,8 +449,6 @@ sealed class XsdContentMatcher
                     // Only advancing matches count, so this bounds the repetition
                     if (reps > names.Length + 1)
                         break;
-                    // The sets are as long as the children, whatever is in them
-                    this.work -= this.names.Length / 512;
                     BitSet next = new BitSet();
                     for (int pos = positions.NextSetBit(0); pos >= 0; pos = positions.NextSetBit(pos + 1))
                     {
@@ -468,6 +466,8 @@ sealed class XsdContentMatcher
                         }
                     }
                     closure = CloSet(next);
+                    // Copying and joining sets costs by their range, whatever is in it
+                    this.work -= closure.WordCount / 8;
                     // The caller must not see its own set changed
                     positions = skipsItself || this.open == null ? next : closure.Clone();
                     if (reps >= particle.min || termNull)
@@ -565,18 +565,12 @@ sealed class XsdContentMatcher
             return new XsdMatchResult(true, !matcher.IsExhausted);
         if (wc != null && XsdOpenContent.ModeSuffix.Equals(openContent!.mode))
         {
-            for (int end = ends.NextSetBit(0); end >= 0; end = ends.NextSetBit(end + 1))
-            {
-                bool all = true;
-                for (int i = end; i < names.Length; i++)
-                    if (i == pinIndex || !wc.Matches(names[i]))
-                    {
-                        all = false;
-                        break;
-                    }
-                if (all)
-                    return new XsdMatchResult(true, !matcher.IsExhausted);
-            }
+            // The model may end at any child from which on the wildcard takes all
+            int suffix = names.Length;
+            while (suffix > 0 && suffix - 1 != pinIndex && wc.Matches(names[suffix - 1]))
+                suffix--;
+            if (ends.NextSetBit(suffix) >= 0)
+                return new XsdMatchResult(true, !matcher.IsExhausted);
         }
         return new XsdMatchResult(false, !matcher.IsExhausted);
     }

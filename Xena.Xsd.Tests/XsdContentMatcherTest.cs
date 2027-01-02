@@ -286,6 +286,36 @@ public sealed class XsdContentMatcherTest
         Assert.HasCount(errors, schema.ValidateText("<doc>" + string.Concat(Enumerable.Repeat("<a>x</a>", 3000)) + "</doc>").Errors);
     }
 
+    /// <summary>Large lists with open content have a verdict, soon.</summary>
+    [TestMethod]
+    [DataRow("##other", "unbounded", 300_000, false)]
+    [DataRow("##any", "unbounded", 200_000, true)]
+    [DataRow("##any", "4000", 8_000, false)]
+    [Timeout(60_000, CooperativeCancellation = false)]
+    public void TestVeryLargeListWithOpenContent(string open, string max, int count, bool isLastInvalid)
+    {
+        XsdSchema schema = XsdSchema.Compile([XsdSchemaSource.OfText(Xs +
+            $"<xs:element name=\"doc\"><xs:complexType><xs:openContent mode=\"interleave\"><xs:any namespace=\"{open}\" processContents=\"skip\"/></xs:openContent>" +
+            $"<xs:sequence><xs:element name=\"a\" type=\"xs:int\" maxOccurs=\"{max}\"/></xs:sequence></xs:complexType></xs:element></xs:schema>", null)], XsdVersion.V11, null);
+
+        XsdValidationResult result = schema.ValidateText("<doc>" + string.Concat(Enumerable.Repeat("<a>1</a>", count - 1)) + (isLastInvalid ? "<a>x</a>" : "<a>1</a>") + "</doc>");
+
+        Assert.AreEqual(!isLastInvalid, result.Valid);
+    }
+    /// <summary>Open content after the model: the last child, which neither takes, is found without trying each end of the model.</summary>
+    [TestMethod]
+    [DataRow("<c>1</c>", true)]
+    [DataRow("<b>1</b>", false)]
+    [Timeout(30_000, CooperativeCancellation = false)]
+    public void TestVeryLargeListWithSuffixOpenContent(string last, bool isValid)
+    {
+        XsdSchema schema = XsdSchema.Compile([XsdSchemaSource.OfText(Xs +
+            "<xs:element name=\"doc\"><xs:complexType><xs:openContent mode=\"suffix\"><xs:any notQName=\"b\" processContents=\"skip\"/></xs:openContent>" +
+            "<xs:sequence><xs:element name=\"a\" type=\"xs:int\" minOccurs=\"0\" maxOccurs=\"unbounded\"/></xs:sequence></xs:complexType></xs:element></xs:schema>", null)], XsdVersion.V11, null);
+
+        Assert.AreEqual(isValid, schema.ValidateText("<doc>" + string.Concat(Enumerable.Repeat("<a>1</a>", 200_000)) + last + "</doc>").Valid);
+    }
+
     /// <summary>A large list whose attribution costs too much has no verdict, soon instead of after minutes.</summary>
     [TestMethod]
     [Timeout(60_000, CooperativeCancellation = false)]

@@ -3,51 +3,78 @@ using System.Numerics;
 
 namespace Xena.Xsd;
 
-/// <summary>A growable set of non-negative ints, with the operations of Java's <c>java.util.BitSet</c> the validator uses.</summary>
+/// <summary>
+/// A growable set of non-negative ints, with the operations of Java's <c>java.util.BitSet</c> the validator uses. It stores only the
+/// range between its lowest and highest bit: most sets of the content matcher hold one position anywhere in a list of any length.
+/// </summary>
 internal sealed class BitSet : IEquatable<BitSet>
 {
     private ulong[] words;
 
+    /// <summary>The index of the first stored word.</summary>
+    private int first;
+
     public BitSet()
     {
-        this.words = new ulong[1];
+        this.words = [];
     }
 
-    private BitSet(ulong[] words)
+    private BitSet(ulong[] words, int first)
     {
         this.words = words;
+        this.first = first;
     }
 
-    private void Ensure(int wordIndex)
+    /// <summary>The number of words an operation on the whole set passes.</summary>
+    public int WordCount => this.words.Length;
+
+    private void Ensure(int low, int high)
     {
-        if (wordIndex >= this.words.Length)
-            Array.Resize(ref this.words, Math.Max(wordIndex + 1, this.words.Length * 2));
+        if (this.words.Length == 0)
+        {
+            this.words = new ulong[high - low + 1];
+            this.first = low;
+            return;
+        }
+        var end = this.first + this.words.Length;
+        if (low >= this.first && high < end)
+            return;
+        // Growing by half of the size at least keeps a set that is filled one by one linear
+        var spare = this.words.Length / 2 + 1;
+        var newFirst = low < this.first ? Math.Max(0, Math.Min(low, this.first - spare)) : this.first;
+        var newEnd = high >= end ? Math.Max(high + 1, end + spare) : end;
+        var grown = new ulong[newEnd - newFirst];
+        this.words.CopyTo(grown, this.first - newFirst);
+        this.words = grown;
+        this.first = newFirst;
     }
+
+    /// <summary>A word by its index in the whole set.</summary>
+    private ulong Word(int index) => index >= this.first && index - this.first < this.words.Length ? this.words[index - this.first] : 0;
 
     public bool Get(int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
-        var w = index >> 6;
-        return w < this.words.Length && (this.words[w] & (1UL << (index & 63))) != 0;
+        return (Word(index >> 6) & (1UL << (index & 63))) != 0;
     }
 
     public void Set(int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         var w = index >> 6;
-        Ensure(w);
-        this.words[w] |= 1UL << (index & 63);
+        Ensure(w, w);
+        this.words[w - this.first] |= 1UL << (index & 63);
     }
 
     public void Clear(int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
-        var w = index >> 6;
-        if (w < this.words.Length)
+        var w = (index >> 6) - this.first;
+        if (w >= 0 && w < this.words.Length)
             this.words[w] &= ~(1UL << (index & 63));
     }
 
-    public bool IsEmpty => Array.TrueForAll(this.words, w => w == 0);
+    public bool IsEmpty => !this.words.AsSpan().ContainsAnyExcept(0UL);
 
     public int Cardinality()
     {
@@ -61,48 +88,52 @@ internal sealed class BitSet : IEquatable<BitSet>
     public int NextSetBit(int from)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(from);
-        var w = from >> 6;
-        if (w >= this.words.Length)
-            return -1;
-        var word = this.words[w] & (ulong.MaxValue << (from & 63));
-        while (true)
+        var w = (from >> 6) - this.first;
+        var mask = ulong.MaxValue << (from & 63);
+        if (w < 0)
         {
-            if (word != 0)
-                return (w << 6) + BitOperations.TrailingZeroCount(word);
-            if (++w == this.words.Length)
-                return -1;
-            word = this.words[w];
+            w = 0;
+            mask = ulong.MaxValue;
         }
+        for (; w < this.words.Length; w++, mask = ulong.MaxValue)
+        {
+            var word = this.words[w] & mask;
+            if (word != 0)
+                return ((this.first + w) << 6) + BitOperations.TrailingZeroCount(word);
+        }
+        return -1;
     }
 
     /// <summary>Removes the bits of another set.</summary>
     public void AndNot(BitSet other)
     {
-        for (int i = Math.Min(this.words.Length, other.words.Length) - 1; i >= 0; i--)
-            this.words[i] &= ~other.words[i];
+        var low = Math.Max(this.first, other.first);
+        var end = Math.Min(this.first + this.words.Length, other.first + other.words.Length);
+        for (var i = low; i < end; i++)
+            this.words[i - this.first] &= ~other.words[i - other.first];
     }
 
     public void Or(BitSet other)
     {
-        Ensure(other.words.Length - 1);
+        if (other.words.Length == 0)
+            return;
+        Ensure(other.first, other.first + other.words.Length - 1);
+        var shift = other.first - this.first;
         for (var i = 0; i < other.words.Length; i++)
-            this.words[i] |= other.words[i];
+            this.words[shift + i] |= other.words[i];
     }
 
-    public BitSet Clone() => new BitSet((ulong[])this.words.Clone());
+    public BitSet Clone() => new BitSet((ulong[])this.words.Clone(), this.first);
 
     public bool Equals(BitSet? other)
     {
         if (other is null)
             return false;
-        var n = Math.Max(this.words.Length, other.words.Length);
-        for (var i = 0; i < n; i++)
-        {
-            var a = i < this.words.Length ? this.words[i] : 0;
-            var b = i < other.words.Length ? other.words[i] : 0;
-            if (a != b)
+        var low = Math.Min(this.first, other.first);
+        var end = Math.Max(this.first + this.words.Length, other.first + other.words.Length);
+        for (var i = low; i < end; i++)
+            if (Word(i) != other.Word(i))
                 return false;
-        }
         return true;
     }
 
@@ -110,15 +141,16 @@ internal sealed class BitSet : IEquatable<BitSet>
 
     public override int GetHashCode()
     {
+        // Equal sets may store different ranges of empty words
         var h = new HashCode();
-        var last = this.words.Length - 1;
-        while (last >= 0 && this.words[last] == 0)
-            last--;
-        for (var i = 0; i <= last; i++)
-            h.Add(this.words[i]);
+        for (var i = 0; i < this.words.Length; i++)
+            if (this.words[i] != 0)
+            {
+                h.Add(this.first + i);
+                h.Add(this.words[i]);
+            }
         return h.ToHashCode();
     }
-
     public override string ToString()
     {
         var parts = new List<string>();
