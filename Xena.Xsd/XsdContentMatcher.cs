@@ -22,6 +22,8 @@ sealed class XsdContentMatcher
     /// <summary>Above this many children the linear counting matcher takes over.</summary>
     private const int MaxNfaChildren = 600;
     private const int StepBudget = 120_000;
+    /// <summary>The most child positions one matching run visits, the limit of large instances with open content.</summary>
+    private const long WorkBudget = 100_000_000;
 
     /// <summary>
     /// The memo key of Matcher.particle: a particle (by identity of the
@@ -93,6 +95,7 @@ sealed class XsdContentMatcher
         /// <summary>Recursion stack, to break cyclic group references.</summary>
         private readonly HashSet<MKey> active = new();
         private int budget = StepBudget;
+        private long work = WorkBudget;
         private int depth;
         /// <summary>Budget (or depth) ran out: the verdict is undetermined.</summary>
         private bool exhausted;
@@ -143,29 +146,39 @@ sealed class XsdContentMatcher
         internal bool IsExhausted => this.exhausted;
 
 
+        /// <summary>
+        /// The position and those reached from it by skipping children the
+        /// interleave open content admits.
+        /// </summary>
         private BitSet Clo(int pos)
         {
             BitSet ret = new BitSet();
             ret.Set(pos);
-            for (int i = pos; this.open != null &&
-                i < this.names.Length &&
-                !this.forceModel.Get(i) &&
-                this.open.Matches(this.names[i]); i++)
-                ret.Set(i + 1);
-            return ret;
+            return CloSet(ret);
         }
 
-        /// <summary>._clo(int) applied to every position of a set.</summary>
+        /// <summary>
+        /// ._clo(int) applied to every position of a set. A run of skipped children
+        /// covers the closure of each position in it, so the children are passed
+        /// once whatever the size of the set.
+        /// </summary>
         internal BitSet CloSet(BitSet positions)
         {
             if (this.open == null)
                 return positions;
             BitSet ret = new BitSet();
             for (int p = positions.NextSetBit(0); p >= 0; p = positions.NextSetBit(p + 1))
-                ret.Or(Clo(p));
+            {
+                ret.Set(p);
+                while (p < this.names.Length && !this.forceModel.Get(p) && this.open.Matches(this.names[p]))
+                {
+                    p++;
+                    ret.Set(p);
+                    this.work--;
+                }
+            }
             return ret;
         }
-
         private bool PartNullable(XsdParticle particle, HashSet<XsdModelGroup> seen, int depth)
         {
             RuntimeHelpers.EnsureSufficientExecutionStack();
@@ -393,7 +406,7 @@ sealed class XsdContentMatcher
             // A cyclic (invalid) group reference: treat as no match
             if (this.active.Contains(key))
                 return new BitSet();
-            if (this.budget <= 0 || this.depth >= XsdModelLimits.MaxDepth)
+            if (this.budget <= 0 || this.work <= 0 || this.depth >= XsdModelLimits.MaxDepth)
             {
                 this.exhausted = true;
                 return new BitSet();
@@ -408,10 +421,19 @@ sealed class XsdContentMatcher
                 // occurrences can be padded with empty matches. Such a particle
                 // therefore behaves like min=0 for the reachable end positions.
                 bool termNull = Nullable(particle.term);
+                // The particles of a sequence or choice skip open content before their
+                // first child themselves: starting the group at the first position of a
+                // run is enough. The greedy xs:all may end elsewhere from a later start.
+                bool skipsItself = particle.term is XsdModelGroup group && group.compositor != XsdCompositor.All;
+                BitSet closure = Clo(start);
                 BitSet ends = new BitSet();
                 if (particle.min == 0 || termNull)
-                    ends.Or(Clo(start));
-                BitSet positions = Clo(start);
+                    ends.Or(closure);
+                BitSet positions = new BitSet();
+                if (skipsItself)
+                    positions.Set(start);
+                else
+                    positions.Or(closure);
                 for (int reps = 1;; reps++)
                 {
                     if (particle.max != XsdConstants.Unbounded && reps > particle.max)
@@ -422,16 +444,31 @@ sealed class XsdContentMatcher
                     BitSet next = new BitSet();
                     for (int pos = positions.NextSetBit(0); pos >= 0; pos = positions.NextSetBit(pos + 1))
                     {
+                        if (--this.work <= 0)
+                        {
+                            this.exhausted = true;
+                            return new BitSet();
+                        }
                         BitSet once = TermOnce(particle.term, pos);
                         for (int e = once.NextSetBit(0); e >= 0; e = once.NextSetBit(e + 1))
+                        {
+                            this.work--;
                             if (e > pos)
                                 next.Set(e);
+                        }
                     }
-                    if (next.IsEmpty)
-                        break;
-                    positions = CloSet(next);
+                    closure = CloSet(next);
+                    // The caller must not see its own set changed
+                    positions = skipsItself || this.open == null ? next : closure.Clone();
                     if (reps >= particle.min || termNull)
-                        ends.Or(positions);
+                    {
+                        // A position reached by fewer occurrences that suffice has been
+                        // continued already, with at least as many occurrences left
+                        positions.AndNot(ends);
+                        ends.Or(closure);
+                    }
+                    if (positions.IsEmpty)
+                        break;
                 }
                 this.memo[key] = ends;
                 return ends;
@@ -544,8 +581,6 @@ sealed class XsdContentMatcher
     {
         if (openContent == null || openContent.wildcard == null)
             return ContentMatches(schema, particle, kids);
-        if (kids.Count > MaxNfaChildren)
-            return new XsdMatchResult(false, false);
         return MatchOpen(schema, particle, NamesOf(kids), openContent, -1, null);
     }
 
@@ -556,7 +591,36 @@ sealed class XsdContentMatcher
     private static bool TryImpl(XsdSchema schema, XsdParticle particle, XsdName[] names, XsdWildcard open, BitSet forceOpen, BitSet forceModel)
     {
         Matcher matcher = new Matcher(schema, names, open, forceOpen, forceModel);
-        return matcher.Particle(particle, 0).Get(names.Length);
+        bool matched = matcher.Particle(particle, 0).Get(names.Length);
+        if (matcher.IsExhausted)
+            throw new XsdUnsupportedException("pathological content model - no verdict");
+        return matched;
+    }
+
+    /// <summary>
+    /// The names of the children that some element declaration or wildcard of the
+    /// model can take; the others can only fall to the open content.
+    /// </summary>
+    private static HashSet<XsdName> NamesOfModel(XsdSchema schema, XsdParticle particle, XsdName[] names)
+    {
+        List<IXsdTerm> leaves = new();
+        List<XsdParticle> stack = [particle];
+        HashSet<XsdModelGroup> seen = new();
+        while (stack.Count != 0)
+        {
+            XsdParticle p = stack.RemoveLast();
+            if (p.max == 0)
+                continue;
+            if (p.term is not XsdModelGroup mg)
+                leaves.Add(p.term);
+            else
+                if (seen.Add(mg))
+                    stack.AddRange(mg.particles);
+        }
+        HashSet<XsdName> ret = new(names);
+        ret.RemoveWhere(name => !leaves.Exists(leaf => leaf is XsdElementDecl decl ? schema.MatchesElementName(decl, name)
+            : leaf is XsdWildcard wc && wc.Matches(name)));
+        return ret;
     }
 
     /// <summary>
@@ -565,39 +629,54 @@ sealed class XsdContentMatcher
     /// each index the model consumes the child if a full parse with all earlier
     /// pins still exists (open025: a repeatable model element takes the repeat;
     /// open047: an earlier same-named child pinned to the model leaves the later
-    /// one to the wildcard).
+    /// one to the wildcard). A parse with a run of children pinned to the model is
+    /// one with each part of the run pinned too, so the end of the run is found by
+    /// bisection instead of one trial parse per child.
     /// </summary>
     internal static BitSet? GreedyOpenAttribution(XsdSchema schema, XsdParticle? particle, List<IXdmNode> kids, XsdOpenContent openContent)
     {
         if (openContent.wildcard == null ||
             !XsdOpenContent.ModeInterleave.Equals(openContent.mode) ||
-            particle == null ||
-            kids.Count > MaxNfaChildren)
+            particle == null)
             return null;
         BitSet open = new BitSet();
         XsdName[] names = NamesOf(kids);
-        BitSet forceOpen = new BitSet();
-        BitSet forceModel = new BitSet();
+        // Without a parse nothing is pinned; the caller's overall match already
+        // decided validity. With one, a child the model cannot take is open content.
+        if (!TryImpl(schema, particle, names, openContent.wildcard, new BitSet(), new BitSet()))
+            return open;
+        HashSet<XsdName> modelNames = NamesOfModel(schema, particle, names);
+        int[] candidates = Enumerable.Range(0, names.Length).Where(i => modelNames.Contains(names[i])).ToArray();
         for (int i = 0; i < names.Length; i++)
+            if (!modelNames.Contains(names[i]))
+                open.Set(i);
+        BitSet model = new BitSet();
+        for (int from = 0; from < candidates.Length;)
         {
-            forceModel.Set(i);
-            // The model takes it
-            if (TryImpl(schema, particle, names, openContent.wildcard, forceOpen, forceModel))
-                continue;
-            forceModel.Clear(i);
-            forceOpen.Set(i);
-            if (!TryImpl(schema, particle, names, openContent.wildcard, forceOpen, forceModel))
+            // The model takes the candidates from..taken-1 and not those from..failed-1
+            int taken = from;
+            int failed = candidates.Length + 1;
+            int probe = candidates.Length;
+            while (taken + 1 < failed)
             {
-                // Neither pin completes a parse: leave the rest unpinned; the caller's
-                // overall match already decided validity
-                forceOpen.Clear(i);
-                break;
+                BitSet pins = model.Clone();
+                for (int i = from; i < probe; i++)
+                    pins.Set(candidates[i]);
+                if (TryImpl(schema, particle, names, openContent.wildcard, open, pins))
+                {
+                    taken = probe;
+                    model = pins;
+                }
+                else
+                    failed = probe;
+                probe = taken + (failed - taken) / 2;
             }
-            open.Set(i);
+            if (taken < candidates.Length)
+                open.Set(candidates[taken]);
+            from = taken + 1;
         }
         return open;
     }
-
     /// <summary>
     /// Which declaration governs a child that several declarations of its name
     /// in the model could take (XSD 1.1 section 3.4.4.2, XSD 1.0 section 3.9.4

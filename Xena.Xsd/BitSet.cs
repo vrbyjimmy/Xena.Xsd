@@ -75,6 +75,13 @@ internal sealed class BitSet : IEquatable<BitSet>
         }
     }
 
+    /// <summary>Removes the bits of another set.</summary>
+    public void AndNot(BitSet other)
+    {
+        for (int i = Math.Min(this.words.Length, other.words.Length) - 1; i >= 0; i--)
+            this.words[i] &= ~other.words[i];
+    }
+
     public void Or(BitSet other)
     {
         Ensure(other.words.Length - 1);
