@@ -16,11 +16,19 @@ public sealed class XsdFileAccessTest
 
     public void TestResolveLocation()
     {
-        string @base = System.IO.Path.Combine("/base/dir");
-        Assert.AreEqual(System.IO.Path.Combine("/base/dir/a.xsd"), XsdFileAccess.ResolveLocation(@base, "a.xsd"));
-        Assert.AreEqual(System.IO.Path.Combine("/base/b.xsd"), XsdFileAccess.ResolveLocation(@base, "../b.xsd"));
-        Assert.AreEqual(System.IO.Path.Combine("/abs/c.xsd"), XsdFileAccess.ResolveLocation(@base, "/abs/c.xsd"));
-        Assert.AreEqual(System.IO.Path.Combine("/abs/d.xsd"), XsdFileAccess.ResolveLocation(@base, "file:///abs/d.xsd"));
+        // On Windows a path from the root is on the current drive, with backslashes
+        string @base = Path.GetFullPath("/base/dir");
+        Assert.AreEqual(Path.GetFullPath("/base/dir/a.xsd"), XsdFileAccess.ResolveLocation(@base, "a.xsd"));
+        Assert.AreEqual(Path.GetFullPath("/base/b.xsd"), XsdFileAccess.ResolveLocation(@base, "../b.xsd"));
+        Assert.AreEqual(Path.GetFullPath("/abs/c.xsd"), XsdFileAccess.ResolveLocation(@base, "/abs/c.xsd"));
+        Assert.AreEqual(Path.GetFullPath("/abs/d.xsd"), XsdFileAccess.ResolveLocation(@base, "file:///abs/d.xsd"));
+        if (OperatingSystem.IsWindows())
+        {
+            // A drive letter is no URI scheme
+            Assert.AreEqual(@"Q:\abs\e.xsd", XsdFileAccess.ResolveLocation(@base, "Q:/abs/e.xsd"));
+            Assert.AreEqual(@"Q:\abs\e.xsd", XsdFileAccess.ResolveLocation(null, @"Q:\abs\e.xsd"));
+            Assert.AreEqual(@"Q:\abs\f.xsd", XsdFileAccess.ResolveLocation(@base, "file:///Q:/abs/f.xsd"));
+        }
         // Never the network
         Assert.IsNull(XsdFileAccess.ResolveLocation(@base, "http://www.w3.org/2001/XMLSchema.xsd"));
         Assert.IsNull(XsdFileAccess.ResolveLocation(@base, "https://example.org/x.xsd"));

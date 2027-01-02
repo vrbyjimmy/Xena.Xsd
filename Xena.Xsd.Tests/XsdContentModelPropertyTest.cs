@@ -145,4 +145,63 @@ public sealed class XsdContentModelPropertyTest
                                                                           }
                                                                       });
     }
+
+    /// <summary>
+    /// Whether the children match the model when each is taken by the model or skipped by the open content: every choice that keeps
+    /// the pins is tried.
+    /// </summary>
+    private static bool ParseExists(Pattern pattern, string[] children, int pinned, int pinnedOpen)
+    {
+        for (int open = 0; open < 1 << children.Length; open++)
+        {
+            if ((open & ((1 << pinned) - 1)) != pinnedOpen)
+                continue;
+            string taken = string.Concat(children.Where((_, i) => (open & (1 << i)) == 0).Select(n => n + ","));
+            if (pattern.Matcher(taken).Matches())
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Open content (interleave, any name): an instance is valid exactly when leaving out some of its children matches the regular
+    /// expression of the model, and the children are given to the model greedily from the left.
+    /// </summary>
+    [TestMethod]
+    public void TestOpenContentMatchesRegex()
+    {
+        XsdOpenContent interleave = new XsdOpenContent(XsdOpenContent.ModeInterleave, new XsdWildcard { nsMode = XsdWildcard.NsAny, process = XsdWildcard.ProcessSkip });
+        Generator<Model> models = choices => DrawParticle(choices, 2);
+        Generator<List<string>> children = Generators.Lists(Generators.Lists(Generators.Of([.. Names, "x"]), 0, 7).Map(l => string.Join(',', l)), 1, 6);
+        new PropertyChecker().SetTries(1500).ForAll(models.FlatMap(model => children.Map(c => new ModelCase(model, c))), @case =>
+        {
+            XsdSchema[]? schemas = XsdPropertyTestHelper.CompileBoth(XsdPropertyTestHelper.SchemaStart +
+                "<xs:element name=\"r\"><xs:complexType><xs:sequence>" + @case.Model.Xsd + "</xs:sequence></xs:complexType></xs:element>" + XsdPropertyTestHelper.SchemaEnd);
+            if (schemas == null)
+                return;
+            XsdSchema schema = schemas[1];
+            XsdParticle? particle = schema.EffectiveParticle((XsdComplexType)schema.elements.Values.Single(e => e.name.Local == "r").type!);
+            if (particle == null)
+                return;
+            Pattern pattern = Pattern.Compile(@case.Model.Java);
+            foreach (var text in @case.Children)
+            {
+                string[] names = text.Split(',', StringSplitOptions.RemoveEmptyEntries);
+                List<IXdmNode> kids = names.Select(n => IXdmNode.CreateElement(new XdmQName(n))).ToList();
+                string label = @case.Model.Xsd + " " + text;
+
+                bool valid = ParseExists(pattern, names, 0, 0);
+                Assert.AreEqual(new XsdMatchResult(valid, true), XsdContentMatcher.ContentMatchesOpen(schema, particle, kids, interleave), label);
+
+                if (!valid)
+                    continue;
+                int open = 0;
+                for (int i = 0; i < names.Length; i++)
+                    if (!ParseExists(pattern, names, i + 1, open))
+                        open |= 1 << i;
+                BitSet attributed = XsdContentMatcher.GreedyOpenAttribution(schema, particle, kids, interleave)!;
+                Assert.AreEqual(open, Enumerable.Range(0, names.Length).Where(attributed.Get).Sum(i => 1 << i), label);
+            }
+        });
+    }
 }

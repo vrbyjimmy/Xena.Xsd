@@ -420,17 +420,18 @@ sealed class XsdInstanceValidator
     /// replaces the child with a name no declaration can match: if the model
     /// still matches structurally, a wildcard can absorb that position. The name
     /// must match only skip wildcards - a lax or strict wildcard would still
-    /// assess it against its global declaration.
+    /// assess it against its global declaration. <paramref name="openKids"/> keeps
+    /// the attribution of the open content for the other children of the element.
     /// </summary>
-    private static bool SkipWildcardParseExcuses(XsdValidationRun run, ChildModel model, List<IXdmNode> kids, int index, XsdName name)
+    private static bool SkipWildcardParseExcuses(XsdValidationRun run, ChildModel model, List<IXdmNode> kids, int index, XsdName name, ref BitSet? openKids)
     {
         if (!MatchesAnyWildcard(model.skipWc, name))
             return false;
         XsdOpenContent? oc = model.openContent;
         if (oc != null && oc.wildcard != null && XsdOpenContent.ModeInterleave.Equals(oc.mode))
         {
-            BitSet? open = XsdContentMatcher.GreedyOpenAttribution(run.Schema, model.particle, kids, oc);
-            if (open != null && !open.Get(index))
+            openKids ??= XsdContentMatcher.GreedyOpenAttribution(run.Schema, model.particle, kids, oc);
+            if (openKids != null && !openKids.Get(index))
                 return false; // the model takes this child greedily
         }
         // The lax and strict wildcards of the model (the open-content wildcard
@@ -438,6 +439,9 @@ sealed class XsdInstanceValidator
         // holds them that way
         if (MatchesAnyWildcard(model.laxWc, name) || MatchesAnyWildcard(model.strictWc, name))
             return false;
+        // The attribution comes from a parse that leaves this child to the open content
+        if (openKids != null)
+            return true;
         return WildcardParseExists(run, model.particle, oc, kids, index);
     }
 
@@ -734,6 +738,7 @@ sealed class XsdInstanceValidator
         Dictionary<XsdName, int>? elemUsed = null; // allocated on first use (1.1 EDC only)
             List<IXdmNode> pinned = kids; // lazily copied; wildcard-attributed children get probed out
             bool pinnedCopied = false;
+        BitSet? openKids = null; // computed for the first child a skip wildcard may excuse
         // A name declared by several particles that differ: each child is
         // governed by the declaration of the particle it matched. Nearly every
         // model has none, and the lookup by name is the answer
@@ -805,7 +810,7 @@ sealed class XsdInstanceValidator
                     // position - under that parse the child is not assessed at all. A
                     // child for which some parse validates is not an error; the errors
                     // it already recorded while collecting are withdrawn.
-                    if (SkipWildcardParseExcuses(run, model, kids, i, name))
+                    if (SkipWildcardParseExcuses(run, model, kids, i, name, ref openKids))
                     {
                         run.Uncollect(snap);
                         run.MarkUnassessed(kid);

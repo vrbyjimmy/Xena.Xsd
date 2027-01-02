@@ -216,9 +216,9 @@ public sealed class XsdContentMatcherTest
         // Empty content with open content
         Assert.AreEqual(new XsdMatchResult(true, true), XsdContentMatcher.ContentMatchesOpen(schema, null, KidsImpl(Of("x", "y")), interleave));
         Assert.AreEqual(new XsdMatchResult(true, true), XsdContentMatcher.ContentMatchesOpen(schema, null, KidsImpl(Of("x", "y")), suffix));
-        // Above 600 children there is no verdict
-        Assert.IsFalse(XsdContentMatcher.ContentMatchesOpen(schema, model, KidsImpl(Rep(601, "x")), interleave)
-                                                                    .Decided);
+        // No limit of 600 children
+        Assert.AreEqual(new XsdMatchResult(false, true), XsdContentMatcher.ContentMatchesOpen(schema, model, KidsImpl(Rep(5000, "x")), interleave));
+        Assert.AreEqual(new XsdMatchResult(true, true), XsdContentMatcher.ContentMatchesOpen(schema, model, KidsImpl(Cat(Rep(2500, "x"), Of("a"), Rep(2500, "x"), Of("b"))), interleave));
     }
 
     [TestMethod]
@@ -244,6 +244,88 @@ public sealed class XsdContentMatcherTest
         XsdParticle? repeatModel = repeat.EffectiveParticle(DocType(repeat));
         // A repeatable model element takes the repeat (open025)
         Assert.IsTrue(XsdContentMatcher.GreedyOpenAttribution(repeat, repeatModel, KidsImpl(Of("a", "a", "a")), interleave)!.IsEmpty);
+    }
+
+    /// <summary>
+    /// Large lists with open content: the verdict of each, also of one invalid item anywhere, which the open content must not
+    /// excuse.
+    /// </summary>
+    [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = false)]
+    [DataRow(600)]
+    [DataRow(601)]
+    [DataRow(5000)]
+    public void TestLargeListWithOpenContent(int count)
+    {
+        XsdSchema schema = XsdSchema.Compile([XsdSchemaSource.OfText(Xs +
+            "<xs:element name=\"doc\"><xs:complexType><xs:openContent mode=\"interleave\"><xs:any processContents=\"skip\"/></xs:openContent>" +
+            "<xs:sequence><xs:element name=\"a\" type=\"xs:int\" minOccurs=\"0\" maxOccurs=\"unbounded\"/></xs:sequence></xs:complexType></xs:element></xs:schema>", null)], XsdVersion.V11, null);
+        string Document(int invalid) =>
+            "<doc>" + string.Concat(Enumerable.Range(0, count).Select(i => i == invalid ? "<a>x</a>" : i % 100 == 50 ? "<other/>" : "<a>1</a>")) + "</doc>";
+
+        Assert.IsTrue(schema.ValidateText(Document(-1)).Valid);
+        foreach (var invalid in new[] { 0, count / 2, count - 1 })
+            Assert.HasCount(1, schema.ValidateText(Document(invalid)).Errors);
+    }
+
+    /// <summary>
+    /// Many invalid children of one element: which of them the open content takes is decided once, not for each of them.
+    /// </summary>
+    [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = false)]
+    [DataRow("1", 1)]
+    [DataRow("3", 3)]
+    [DataRow("unbounded", 3000)]
+    public void TestManyInvalidChildrenWithOpenContent(string maxOccurs, int errors)
+    {
+        XsdSchema schema = XsdSchema.Compile([XsdSchemaSource.OfText(Xs +
+            "<xs:element name=\"doc\"><xs:complexType><xs:openContent mode=\"interleave\"><xs:any processContents=\"skip\"/></xs:openContent>" +
+            $"<xs:sequence><xs:element name=\"a\" type=\"xs:int\" maxOccurs=\"{maxOccurs}\"/></xs:sequence></xs:complexType></xs:element></xs:schema>", null)], XsdVersion.V11, null);
+
+        // The model takes the first children, the surplus ones are open content, which is not assessed
+        Assert.HasCount(errors, schema.ValidateText("<doc>" + string.Concat(Enumerable.Repeat("<a>x</a>", 3000)) + "</doc>").Errors);
+    }
+
+    /// <summary>Large lists with open content have a verdict, soon.</summary>
+    [TestMethod]
+    [DataRow("##other", "unbounded", 300_000, false)]
+    [DataRow("##any", "unbounded", 200_000, true)]
+    [DataRow("##any", "4000", 8_000, false)]
+    [Timeout(60_000, CooperativeCancellation = false)]
+    public void TestVeryLargeListWithOpenContent(string open, string max, int count, bool isLastInvalid)
+    {
+        XsdSchema schema = XsdSchema.Compile([XsdSchemaSource.OfText(Xs +
+            $"<xs:element name=\"doc\"><xs:complexType><xs:openContent mode=\"interleave\"><xs:any namespace=\"{open}\" processContents=\"skip\"/></xs:openContent>" +
+            $"<xs:sequence><xs:element name=\"a\" type=\"xs:int\" maxOccurs=\"{max}\"/></xs:sequence></xs:complexType></xs:element></xs:schema>", null)], XsdVersion.V11, null);
+
+        XsdValidationResult result = schema.ValidateText("<doc>" + string.Concat(Enumerable.Repeat("<a>1</a>", count - 1)) + (isLastInvalid ? "<a>x</a>" : "<a>1</a>") + "</doc>");
+
+        Assert.AreEqual(!isLastInvalid, result.Valid);
+    }
+    /// <summary>Open content after the model: the last child, which neither takes, is found without trying each end of the model.</summary>
+    [TestMethod]
+    [DataRow("<c>1</c>", true)]
+    [DataRow("<b>1</b>", false)]
+    [Timeout(30_000, CooperativeCancellation = false)]
+    public void TestVeryLargeListWithSuffixOpenContent(string last, bool isValid)
+    {
+        XsdSchema schema = XsdSchema.Compile([XsdSchemaSource.OfText(Xs +
+            "<xs:element name=\"doc\"><xs:complexType><xs:openContent mode=\"suffix\"><xs:any notQName=\"b\" processContents=\"skip\"/></xs:openContent>" +
+            "<xs:sequence><xs:element name=\"a\" type=\"xs:int\" minOccurs=\"0\" maxOccurs=\"unbounded\"/></xs:sequence></xs:complexType></xs:element></xs:schema>", null)], XsdVersion.V11, null);
+
+        Assert.AreEqual(isValid, schema.ValidateText("<doc>" + string.Concat(Enumerable.Repeat("<a>1</a>", 200_000)) + last + "</doc>").Valid);
+    }
+
+    /// <summary>A large list whose attribution costs too much has no verdict, soon instead of after minutes.</summary>
+    [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = false)]
+    public void TestAttributionOfHugeListEnds()
+    {
+        XsdSchema schema = XsdSchema.Compile([XsdSchemaSource.OfText(Xs +
+            "<xs:element name=\"doc\"><xs:complexType><xs:openContent mode=\"interleave\"><xs:any processContents=\"skip\"/></xs:openContent>" +
+            "<xs:sequence><xs:element name=\"a\" type=\"xs:int\" maxOccurs=\"50000\"/></xs:sequence></xs:complexType></xs:element></xs:schema>", null)], XsdVersion.V11, null);
+
+        Assert.ThrowsExactly<XsdUnsupportedException>(() => schema.ValidateText("<doc>" + string.Concat(Enumerable.Repeat("<a>1</a>", 99_999)) + "<a>x</a></doc>"));
     }
 
     private static readonly List<BigCase> BigCases = new();
